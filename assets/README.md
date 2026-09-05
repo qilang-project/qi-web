@@ -1,15 +1,16 @@
 # qi-web static assets
 
-Three files. All of them are **build products checked into the repo** — you don't
+Four files. All of them are **build products checked into the repo** — you don't
 need node to use qi-web, only to change them.
 
 | File | Source | What it is |
 | --- | --- | --- |
 | `qiui-core.js` | `qi-web/前端/src/*.ts` | LiveView client runtime: WS connect/reconnect, declarative bindings, DOM morph, confirm modal |
 | `qiui.css` | `qi-web/前端/src/qiui.css` | App stylesheet: design tokens + base elements + component classes |
+| `qiui-json.js` | `qi-web/前端/src/live-json.ts` | Live JSON track client: `window.qiLiveJson` (WS, applies `jsonpatch` frames locally) / `qiLiveJsonSSE` (read-only SSE) / `qiJsonPatch`; embedded as `JSON运行时脚本源()` / `实时JSON运行时脚本()` |
 | `qiui.js` | hand-written, no build | Optional standalone widgets: `.qdd` dropdown + `qiui.markdown()` |
 
-Rebuild the first two with:
+Rebuild the built ones with:
 
 ```bash
 cd qi-web/前端 && npm install && npm run build

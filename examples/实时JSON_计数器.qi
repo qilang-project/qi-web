@@ -1,0 +1,193 @@
+// 实时 JSON 示例：同一份状态模型同时给 HTML 页面和 JSON 接口用
+//
+//   GET  /               HTML 轨（实时路由_无鉴权）：morph 页面，浏览器打开就能点
+//   GET  /api/counter    JSON 轨快照 {"json":{…}}；WS /api/counter/ws 推 {"jsonpatch":[…]}
+//   GET  /json           用 window.qiLiveJson 连上 /api/counter/ws 自己画的页面
+//   GET  /sse            SSE 只下行：event json 首帧 + event patch 差异（全局共享计数）
+//   POST /bump           普通 HTTP 上行：改共享计数 → 频道广播JSON补丁 推给全体 SSE/WS 订阅者
+//
+// 三个用户函数（初始状态 / 处理事件）两条轨共用；区别只在 渲染 vs 投影。
+// 跑：qi run examples/实时JSON_计数器.qi，浏览器开 http://127.0.0.1:43117/json
+包 主程序;
+
+导入 标准库.字符串;
+导入 标准库.列表 作为 列表库;
+导入 标准库.JSON 作为 J;
+导入 标准库.同步 作为 同步;
+导入 Web::{
+    应用, 上下文, 响应, 创建应用, 配置, 运行应用, 获取, 提交, HTML, 文本,
+    实时路由_无鉴权, 实时JSON路由_无鉴权, 实时JSON设置对齐键, 实时JSON运行时脚本,
+    实时指令, 指令_标题, 转义HTML, 样式标签,
+    创建广播频道, 频道SSE保持, 频道广播JSON补丁,
+    SSE开始, SSE发送, SSE完成响应
+};
+
+// ── 每连接状态（两条轨共用）──────────────────────────────────
+
+函数 初始状态() : 整数 {
+    变量 状态: 整数 = J.创建对象();
+    J.设置整数(状态, "计数", 0);
+    J.设置字符串(状态, "清单", "");     // 每行 "id\t文本"
+    J.设置整数(状态, "下个id", 0);
+    返回 状态;
+}
+
+函数 处理事件(状态: 整数, 事件名: 字符串, 载荷JSON: 字符串) : 整数 {
+    变量 载荷: 整数 = J.解码(载荷JSON);
+    如果 (字符串::等于(事件名, "加一") == 1) {
+        J.设置整数(状态, "计数", J.获取整数(状态, "计数") + 1);
+        实时指令(状态, 指令_标题("计数 " + 整数转字符串(J.获取整数(状态, "计数"))));
+    }
+    如果 (字符串::等于(事件名, "归零") == 1) {
+        J.设置整数(状态, "计数", 0);
+    }
+    如果 (字符串::等于(事件名, "添任务") == 1 与 载荷 > 0) {
+        变量 文本值: 字符串 = J.获取字符串(载荷, "value");
+        如果 (字符串::字节长度(文本值) > 0) {
+            变量 下个: 整数 = J.获取整数(状态, "下个id") + 1;
+            J.设置整数(状态, "下个id", 下个);
+            变量 清单: 字符串 = J.获取字符串(状态, "清单");
+            变量 新行: 字符串 = 整数转字符串(下个) + "\t" + 文本值;
+            如果 (字符串::字节长度(清单) > 0) { 清单 = 清单 + "\n" + 新行; } 否则 { 清单 = 新行; }
+            J.设置字符串(状态, "清单", 清单);
+        }
+    }
+    如果 (字符串::等于(事件名, "删任务") == 1 与 载荷 > 0) {
+        J.设置字符串(状态, "清单", 删某id(J.获取字符串(状态, "清单"), J.获取字符串(载荷, "id")));
+    }
+    如果 (载荷 > 0) { J.删除(载荷); }
+    返回 状态;
+}
+
+// ── HTML 轨：状态 → 片段 ─────────────────────────────────────
+
+函数 渲染(状态: 整数) : 字符串 {
+    变量 片段: 字符串 = "<div class=\"qi-card\"><h2>计数 " + 整数转字符串(J.获取整数(状态, "计数")) + "</h2>";
+    片段 = 片段 + "<p><button data-click=\"加一\">+1</button> <button class=\"ghost\" data-click=\"归零\">归零</button></p>";
+    片段 = 片段 + "<p><input data-keyup=\"添任务\" data-key-filter=\"Enter\" data-clear-on-key placeholder=\"新任务，回车\"></p><ul>";
+    变量 行数组: 整数 = 字符串::分割(J.获取字符串(状态, "清单"), "\n");
+    变量 总数: 整数 = 列表库::字符串列表大小(行数组);
+    变量 i: 整数 = 0;
+    当 (i < 总数) {
+        变量 行: 字符串 = 列表库::获取字符串(行数组, i);
+        变量 位: 整数 = 字符串::查找(行, "\t");
+        如果 (位 > 0) {
+            变量 id: 字符串 = 字符串::子串(行, 0, 位);
+            片段 = 片段 + "<li data-key=\"t" + id + "\">" + 转义HTML(字符串::子串(行, 位 + 1, 字符串::字节长度(行) - 位 - 1))
+                + " <button class=\"icon\" data-click=\"删任务\" data-value-id=\"" + id + "\">×</button></li>";
+        }
+        i = i + 1;
+    }
+    返回 片段 + "</ul></div>";
+}
+
+// ── JSON 轨：状态 → 外发 JSON（只放该出门的字段）────────────
+
+函数 投影(状态: 整数) : 字符串 {
+    变量 出: 整数 = J.创建对象();
+    J.设置整数(出, "count", J.获取整数(状态, "计数"));
+    变量 项: 整数 = J.创建数组();
+    变量 行数组: 整数 = 字符串::分割(J.获取字符串(状态, "清单"), "\n");
+    变量 总数: 整数 = 列表库::字符串列表大小(行数组);
+    变量 i: 整数 = 0;
+    当 (i < 总数) {
+        变量 行: 字符串 = 列表库::获取字符串(行数组, i);
+        变量 位: 整数 = 字符串::查找(行, "\t");
+        如果 (位 > 0) {
+            变量 条: 整数 = J.创建对象();
+            J.设置整数(条, "id", 字符串转整数(字符串::子串(行, 0, 位)));
+            J.设置字符串(条, "text", 字符串::子串(行, 位 + 1, 字符串::字节长度(行) - 位 - 1));
+            J.数组添加对象(项, 条);
+        }
+        i = i + 1;
+    }
+    J.设置数组(出, "items", 项);
+    变量 文本值: 字符串 = J.转字符串(出);
+    J.删除(出);
+    返回 文本值;
+}
+
+函数 删某id(清单: 字符串, 目标: 字符串) : 字符串 {
+    变量 行数组: 整数 = 字符串::分割(清单, "\n");
+    变量 总数: 整数 = 列表库::字符串列表大小(行数组);
+    变量 出: 字符串 = "";
+    变量 i: 整数 = 0;
+    当 (i < 总数) {
+        变量 行: 字符串 = 列表库::获取字符串(行数组, i);
+        变量 位: 整数 = 字符串::查找(行, "\t");
+        如果 (位 > 0 与 字符串::等于(字符串::子串(行, 0, 位), 目标) == 0) {
+            如果 (字符串::字节长度(出) > 0) { 出 = 出 + "\n"; }
+            出 = 出 + 行;
+        }
+        i = i + 1;
+    }
+    返回 出;
+}
+
+// ── SSE 只下行：全局共享计数，HTTP POST 上行 ─────────────────
+
+变量 频道: 整数 = 0;
+变量 共享锁: 整数 = 0;
+变量 共享点击: 整数 = 0;
+
+函数 共享JSON() : 字符串 {
+    返回 "{\"clicks\":" + 整数转字符串(共享点击) + "}";
+}
+
+函数 订阅SSE(上下文值: 上下文) : 响应 {
+    SSE开始(上下文值);
+    SSE发送(上下文值, "json", 共享JSON());            // 首帧全量
+    频道SSE保持(频道, "clicks", 上下文值, 15000);     // 登记 + 阻塞到断开
+    返回 SSE完成响应();
+}
+
+函数 点一下(上下文值: 上下文) : 响应 {
+    同步::加锁(共享锁);
+    变量 旧: 字符串 = 共享JSON();
+    共享点击 = 共享点击 + 1;
+    变量 新: 字符串 = 共享JSON();
+    同步::解锁(共享锁);
+    变量 送达: 整数 = 频道广播JSON补丁(频道, "clicks", 旧, 新);
+    返回 文本(整数转字符串(送达));
+}
+
+// ── 用 JSON 轨自己画的页面 ────────────────────────────────────
+
+函数 JSON页(上下文值: 上下文) : 响应 {
+    变量 页: 字符串 = "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>JSON 轨</title>" + 样式标签() + "</head><body>";
+    页 = 页 + "<div class=\"qi-card\"><h2 id=\"count\">…</h2>";
+    页 = 页 + "<p><button id=\"inc\">+1</button> <button class=\"ghost\" id=\"reset\">归零</button> <button class=\"ghost\" id=\"bump\">全局 +1</button></p>";
+    页 = 页 + "<p><input id=\"todo\" placeholder=\"新任务，回车\"></p><ul id=\"items\"></ul>";
+    页 = 页 + "<p class=\"qi-muted\">全局点击 <b id=\"clicks\">…</b> · 最近补丁 <code id=\"last\"></code></p></div>";
+    页 = 页 + 实时JSON运行时脚本();
+    页 = 页 + "<script>"
+        + "var $=function(id){return document.getElementById(id)};"
+        + "function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}"
+        + "function draw(st){$('count').textContent='计数 '+st.count;"
+        + "$('items').innerHTML=st.items.map(function(it){return '<li>'+esc(it.text)+' <button class=\"icon\" data-id=\"'+it.id+'\">×</button></li>'}).join('')}"
+        + "var live=window.qiLiveJson({ws:'/api/counter/ws',hb:30000,onState:draw,"
+        + "onPatch:function(ops){$('last').textContent=JSON.stringify(ops)},"
+        + "onCommands:function(cmds){cmds.forEach(function(c){if(c.type==='title')document.title=c.text})}});"
+        + "$('inc').onclick=function(){live.push('加一')};"
+        + "$('reset').onclick=function(){live.push('归零')};"
+        + "$('todo').onkeyup=function(e){if(e.key==='Enter'&&this.value){live.push('添任务',{value:this.value});this.value=''}};"
+        + "$('items').onclick=function(e){var b=e.target.closest('button[data-id]');if(b)live.push('删任务',{id:b.getAttribute('data-id')})};"
+        + "window.qiLiveJsonSSE({url:'/sse',onState:function(st){$('clicks').textContent=st.clicks}});"
+        + "$('bump').onclick=function(){fetch('/bump',{method:'POST'})};"
+        + "</script></body></html>";
+    返回 HTML(页);
+}
+
+函数 入口() {
+    频道 = 创建广播频道();
+    共享锁 = 同步::创建锁();
+    实时JSON设置对齐键("id");                   // items 按 id 对齐，中间删一项只发一条 remove
+
+    变量 应用值: 应用 = 配置(创建应用(), "127.0.0.1", 43117);
+    应用值 = 实时路由_无鉴权(应用值, "/", 初始状态, 渲染, 处理事件);
+    应用值 = 实时JSON路由_无鉴权(应用值, "/api/counter", 初始状态, 投影, 处理事件);
+    应用值 = 获取(应用值, "/json", JSON页);
+    应用值 = 获取(应用值, "/sse", 订阅SSE);
+    应用值 = 提交(应用值, "/bump", 点一下);
+    运行应用(应用值);     // 依赖 WS 升级与流式响应，必须用同步 运行应用
+}

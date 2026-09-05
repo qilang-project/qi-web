@@ -784,6 +784,38 @@ v2 新增**广播频道句柄**（对标 `Phoenix.PubSub.broadcast`）——服�
 老 `共享WS路由` 签名不变（内部自建频道）；客户端运行时与实时页面完全同一份，
 心跳已降级为可选保活（`共享实时脚本` 第三参传 30000 或 0 关闭）。
 
+### 实时 JSON 轨（接口 live 化）
+
+把 LiveView 的渲染函数换成**投影函数**（状态 → JSON 文本），下行改成 RFC 6902 JSON Patch，
+给 SPA / 小程序 / 原生 App 用；状态模型、事件处理、准入、指令、邮箱与 HTML 轨同一套，
+一份状态可以同时挂 `实时路由` 和 `实时JSON路由`。
+
+```qi
+应用值 = 应用值.实时JSON路由_无鉴权("/api/counter", 初始状态, 投影, 处理事件);
+// 带准入 / 只挂 WS / 带邮箱：实时JSON路由带准入 · 实时JSONWS路由带准入 · 实时JSON路由带消息 · 实时JSONWS路由带消息
+// 参数位置与 实时路由_* 一一对应，只把 渲染函数 换成 投影函数（必须显式传；要整个状态用 投影_整个状态）
+实时JSON设置对齐键("id");   // 可选：数组元素按 id 对齐，中间删一项只发一条 remove（会产出 move）
+```
+
+线协议：首帧 `{"json":…}`，之后 `{"jsonpatch":[…]}`（无差异不发），`{"commands":[…]}` / `{"denied":…}` 与 HTML 轨相同；
+上行帧格式不变。`GET 路径` 返回一次性快照。
+
+客户端（`实时JSON运行时脚本()` 内嵌，或 `assets/qiui-json.js`）：
+
+```js
+var live = window.qiLiveJson({ ws: '/api/counter/ws', hb: 30000,
+  onState(state) {}, onPatch(ops, state) {}, onCommands(cmds) {}, onDenied(reason) {} });
+live.push('加一', {});
+window.qiLiveJsonSSE({ url: '/sse', onState, onPatch });   // 只下行
+```
+
+SSE 只下行：频道能挂 SSE 订阅者，`频道广播 / 频道指令 / 频道广播JSON / 频道广播JSON补丁` 同时写 WS 与 SSE
+（`event: html / commands / json / patch`）。handler 里 `SSE开始 → SSE发送(…, "json", 全量) → 频道SSE保持(频道, topic, 上下文值, 15000)`；
+上行走普通 POST，自己改共享状态再 `频道广播JSON补丁(频道, topic, 旧JSON, 新JSON)`。
+
+差分原语可单独用：`JSON差分(旧, 新)` / `JSON差分按键(旧, 新, "id")` / `JSON应用补丁(原文, 补丁)` / `JSON相等`。
+示例：`examples/实时JSON_计数器.qi`。
+
 ## RPC（Connect 协议）
 
 `RPC.qi` 实现 [Connect 协议](https://connectrpc.com) 的**一元调用 + JSON 编码**
@@ -936,6 +968,26 @@ API：
 ```
 
 如果你自己拿 `解析JSON主体(上下文值)` 的结果继续往下用，记得在用完后调用 `JSON.删除(...)`。
+
+## 运行统计（运行统计.qi，进程自身 内存 / CPU / 线程 / fd / 协程）
+
+```qi
+应用值 = 应用值
+    .使用运行统计()          // /metrics 上多出 process_* 那组（要先 挂指标）
+    .挂运行统计()            // 同一份数据的 JSON：/stats（挂运行统计于 换路径）
+    .运行统计日志(30);       // 可选：每 30 秒往 stderr 打一行 [stats] rss=… cpu=…%
+```
+
+出这些：`process_memory_usage_bytes`、`process_memory_peak_bytes`、
+`process_cpu_time_seconds_total{state="user"|"system"}`（counter）、`process_thread_count`、
+`process_open_file_descriptor_count`（Windows 为句柄数）、`process_uptime_seconds`、
+`qi_goroutines`、`qi_coroutines`、`qi_json_handles`（只涨不跌 = 忘了 JSON.删除）、`qi_mailboxes`。
+
+- /stats 与 /metrics **同一把口令**（QI_METRICS_TOKEN、只认 Bearer、404 不 401、没配就不挂）
+- /stats 多一个 `cpu_percent`：距上次抓取的 CPU 占比，一位小数，首次 0，多核可超 100。
+  是瞬时读数，告警用 /metrics 的 `process_cpu_time_seconds_total` 配 rate()
+- /metrics 里 CPU 秒、运行秒截断到整数（注册表量表是整数槽）；要毫秒看 /stats
+- 数据来自 `标准库.进程统计`，也可以直接用：`进程统计.常驻内存字节()` / `统计JSON()`
 
 ## 运行应用
 

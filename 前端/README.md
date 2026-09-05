@@ -14,9 +14,10 @@ TS/CSS 源码 → esbuild → `../assets/`（**产物签入仓库**）。
 | `src/live.ts` 等 | `../assets/qiui-core.js` | LiveView 运行时：WS 连接与重连、声明式绑定、DOM morph、确认框 |
 | `src/runtime.css` | 打包进上面那个 JS | 运行时自己造的 DOM 的样式（确认框、断线提示），由 `injectStyle()` 注入 |
 | `src/qiui.css` | `../assets/qiui.css` | 应用样式表：设计令牌 + 基础元素 + 组件类 |
+| `src/live-json.ts` + `src/json-patch.ts` | `../assets/qiui-json.js` | 实时 JSON 轨客户端：`window.qiLiveJson`（WS 双向）/ `qiLiveJsonSSE`（只下行）/ `qiJsonPatch`（RFC 6902 应用），独立小包，不含 morph |
 
-构建同时生成 `../前端资产.qi`，把 JS 和 CSS 各作为一个原始字符串常量嵌进
-qi（`运行时脚本源()` / `样式源()`）—— 应用仍然是**单个二进制**部署
+构建同时生成 `../前端资产.qi`，把三份产物各作为一个原始字符串常量嵌进
+qi（`运行时脚本源()` / `样式源()` / `JSON运行时脚本源()`）—— 应用仍然是**单个二进制**部署
 （家有小奇就是 scp 一个文件上线的），不用额外分发 .js/.css。
 
 ## 两条约束
