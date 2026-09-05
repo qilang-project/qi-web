@@ -26,9 +26,9 @@
 }
 
 函数 入口() {
-    变量 应用值: 应用 = 创建应用();
-    应用值 = 获取(应用值, "/token", 令牌接口);
-    应用值 = 提交(应用值, "/command", 命令接口);
+    变量 应用值: 应用 = 创建应用()
+        .获取("/token", 令牌接口)
+        .提交("/command", 命令接口);
 
     变量 Bearer响应: 响应 = 处理请求(应用值, 创建请求带头部("GET", "/token", "",
         "Authorization: Bearer api-token\r\nCookie: sid=cookie-token", ""));

@@ -65,9 +65,9 @@
 函数 入口() {
     变量 主机: 字符串 = "127.0.0.1";
     变量 端口: 整数 = 7429;
-    变量 应用值: 应用 = 创建应用();
-    应用值 = 配置(应用值, 主机, 端口);
-    应用值 = 注册RPC(应用值, "greet.GreeterService", "SayHello", 说你好);
-    应用值 = 注册RPC(应用值, "greet.GreeterService", "GetUser", 取用户);
-    运行应用(应用值);
+    变量 应用值: 应用 = 创建应用()
+        .配置(主机, 端口)
+        .注册RPC("greet.GreeterService", "SayHello", 说你好)
+        .注册RPC("greet.GreeterService", "GetUser", 取用户);
+    应用值.运行();
 }
