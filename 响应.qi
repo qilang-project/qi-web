@@ -113,6 +113,7 @@
     如果 (字符串::结束于(文件路径, ".css") == 1) { 返回 "text/css; charset=utf-8"; }
     如果 (字符串::结束于(文件路径, ".js") == 1 或 字符串::结束于(文件路径, ".mjs") == 1) { 返回 "application/javascript; charset=utf-8"; }
     如果 (字符串::结束于(文件路径, ".json") == 1) { 返回 "application/json; charset=utf-8"; }
+    如果 (字符串::结束于(文件路径, ".wasm") == 1) { 返回 "application/wasm"; }
     如果 (字符串::结束于(文件路径, ".xml") == 1) { 返回 "application/xml; charset=utf-8"; }
     如果 (字符串::结束于(文件路径, ".txt") == 1 或 字符串::结束于(文件路径, ".log") == 1) { 返回 "text/plain; charset=utf-8"; }
     如果 (字符串::结束于(文件路径, ".csv") == 1) { 返回 "text/csv; charset=utf-8"; }
