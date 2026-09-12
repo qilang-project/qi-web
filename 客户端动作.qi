@@ -12,7 +12,7 @@
 //
 //   HTML {
 //       <button data-js-click={动作值(切类(新动作(), "#菜单", "open"))}>菜单</button>
-//       <div id="菜单" class="qi-panel" data-js-keep>…</div>
+//       <div id="menu" class="qi-panel" data-js-keep>…</div>
 //   }
 //
 // 串几步就一路接下去（每个函数都是「拿一个动作，返回加了一步的动作」，

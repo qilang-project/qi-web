@@ -348,10 +348,10 @@ describe('补丁回放：服务端算的 parts，客户端要还原出同样的 
   });
 
   it('补丁确实比整帧小得多（不然这套机制就白做了）', () => {
-    const 首帧 = steps[0].html.length;
+    const fullFrame = steps[0].html.length;
     for (const step of steps.slice(1)) {
-      const 补丁 = JSON.stringify(step.parts).length;
-      expect(补丁, `「${step.desc}」的补丁不该接近整帧`).toBeLessThan(首帧 / 2);
+      const patch = JSON.stringify(step.parts).length;
+      expect(patch, `「${step.desc}」的补丁不该接近整帧`).toBeLessThan(fullFrame / 2);
     }
   });
 });

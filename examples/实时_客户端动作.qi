@@ -30,9 +30,9 @@
 
 // 一次点击做三件事：翻转面板、翻转箭头、顺手把焦点送进搜索框
 函数 展开动作() : 动作 {
-    变量 链: 动作 = 切类(新动作(), "#详情", "open");
-    链 = 切类(链, "#箭头", "转90");
-    链 = 聚焦(链, "#搜索框");
+    变量 链: 动作 = 切类(新动作(), "#detail", "open");
+    链 = 切类(链, "#arrow", "rot90");
+    链 = 聚焦(链, "#search");
     返回 链;
 }
 
@@ -40,20 +40,20 @@
     变量 块: HTML块 = HTML {
         <div>
             <h1>客户端动作</h1>
-            <p class="qi-muted">服务端每秒推一帧：<b id="秒">{整数转字符串(J.获取整数(状态, "秒"))}</b> 秒</p>
+            <p class="qi-muted">服务端每秒推一帧：<b id="secs">{整数转字符串(J.获取整数(状态, "秒"))}</b> 秒</p>
 
             <h2>1 · 展开折叠（不经服务端）</h2>
             <button data-js-click={动作值(展开动作())}>
-                <span id="箭头" class="ar" data-js-keep>▸</span> 展开
+                <span id="arrow" class="ar" data-js-keep>▸</span> 展开
             </button>
-            <div id="详情" class="fold" data-js-keep>
-                <input id="搜索框" placeholder="展开时自动聚焦这里">
+            <div id="detail" class="fold" data-js-keep>
+                <input id="search" placeholder="展开时自动聚焦这里">
                 <p>这一块的 class 归客户端管（data-js-keep），服务端的帧再多也合不上它。</p>
             </div>
 
             <h2>2 · 对照：没写 data-js-keep</h2>
-            <button data-js-click={动作值(加类(新动作(), "#对照", "high"))}>给它加个 class</button>
-            <div id="对照" class="fold">
+            <button data-js-click={动作值(加类(新动作(), "#demo", "high"))}>给它加个 class</button>
+            <div id="demo" class="fold">
                 加上之后，**下一帧就被服务端的版本覆盖掉**了。这是 morph 的既定行为，
                 不是 bug —— 客户端改 DOM 和服务端驱动 UI 天生冲突，只能显式划线。
             </div>
@@ -62,7 +62,7 @@
             <button
                 data-js-click={动作值(闪一下(新动作(), "", "hit", 400))}
                 data-click="保存">保存</button>
-            <p>已保存 <b id="次数">{整数转字符串(J.获取整数(状态, "存了几次"))}</b> 次
+            <p>已保存 <b id="saves">{整数转字符串(J.获取整数(状态, "存了几次"))}</b> 次
                —— 按钮自己立刻闪一下（0 延迟），计数由服务端回帧更新。</p>
 
             <h2>4 · 服务端下发动作</h2>
