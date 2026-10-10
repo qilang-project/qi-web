@@ -41,6 +41,8 @@
     最短密码: 整数,
     // 现在还收不收新注册。每次请求问一遍，见 账户注册开关。
     准注册: 函数(): 整数,
+    // 注册关闭时登录页卡片下方的一行字，空串不显示。见 账户关门提示。
+    关门提示: 字符串,
 }
 
 // 名字列默认「昵称」，密码最短 6 位，可用下面几个函数改。
@@ -57,6 +59,7 @@
         主题令牌: "",
         最短密码: 6,
         准注册: 闭包(): 整数 { 返回 1; },
+        关门提示: "",
     };
 }
 
@@ -79,6 +82,14 @@
 公开 函数 账户注册开关(配置值: 账户界面配置, 判断: 函数(): 整数) : 账户界面配置 {
     变量 新配置: 账户界面配置 = 配置值;
     新配置.准注册 = 判断;
+    返回 新配置;
+}
+
+// 注册关着的时候，登录页上告诉没账号的人该去找谁（如「没有账号请联系管理员开通」）。
+// 只在注册关闭时显示：开着的时候页签上就有「注册」，这句话是多余的。
+公开 函数 账户关门提示(配置值: 账户界面配置, 文本: 字符串) : 账户界面配置 {
+    变量 新配置: 账户界面配置 = 配置值;
+    新配置.关门提示 = 文本;
     返回 新配置;
 }
 
@@ -174,6 +185,7 @@ body{
 .auth{width:100%; max-width:360px}
 .auth-brand{font-size:26px; font-weight:650; letter-spacing:-.01em; margin:0}
 .auth-sub{color:var(--auth-muted); font-size:14px; margin:6px 0 0}
+.auth-foot{color:var(--auth-muted); font-size:13px; text-align:center; margin:14px 0 0}
 .auth-card{
   background:var(--auth-card); border:1px solid var(--auth-line);
   border-radius:14px; padding:22px; margin-top:20px;
@@ -259,6 +271,12 @@ body{
         };
     }
 
+    变量 关门: HTML块 = 创建片段();
+    如果 (字符串::等于(当前页, "login") == 1 与 配置值.准注册() == 0
+          与 字符串::字节长度(配置值.关门提示) > 0) {
+        关门 = HTML { <p class="auth-foot">{配置值.关门提示}</p> };
+    }
+
     返回 HTML {
         <main class="auth">
             <h1 class="auth-brand">{配置值.应用名}</h1>
@@ -268,6 +286,7 @@ body{
                 {错误块}
                 {表单}
             </div>
+            {关门}
         </main>
     };
 }
