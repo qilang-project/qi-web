@@ -1,26 +1,16 @@
-包 主程序;
+包 主程序
 
-导入 Web::{应用, 上下文, 响应, 创建应用, 配置, 获取, 文本, 发送文件, 下载文件, 运行应用};
+导入 Web::{应用, 上下文, 响应, 创建应用, 配置, 获取, 文本, 发送文件, 下载文件, 运行应用}
 
-函数 处理jpg(上下文值: 上下文) : 响应 {
-    返回 发送文件("/tmp/qi_sendfile_probe/xiaoqi.jpg");
-}
+函数 处理jpg(上下文值: 上下文) : 响应 => 发送文件("/tmp/qi_sendfile_probe/xiaoqi.jpg")
 
-函数 处理js(上下文值: 上下文) : 响应 {
-    返回 发送文件("/tmp/qi_sendfile_probe/app.js");
-}
+函数 处理js(上下文值: 上下文) : 响应 => 发送文件("/tmp/qi_sendfile_probe/app.js")
 
-函数 处理missing(上下文值: 上下文) : 响应 {
-    返回 发送文件("/tmp/qi_sendfile_probe/nope.jpg");
-}
+函数 处理missing(上下文值: 上下文) : 响应 => 发送文件("/tmp/qi_sendfile_probe/nope.jpg")
 
-函数 处理evil(上下文值: 上下文) : 响应 {
-    返回 发送文件("/tmp/qi_sendfile_probe/../etc/passwd");
-}
+函数 处理evil(上下文值: 上下文) : 响应 => 发送文件("/tmp/qi_sendfile_probe/../etc/passwd")
 
-函数 处理download(上下文值: 上下文) : 响应 {
-    返回 下载文件("/tmp/qi_sendfile_probe/xiaoqi.jpg", "pic.jpg");
-}
+函数 处理download(上下文值: 上下文) : 响应 => 下载文件("/tmp/qi_sendfile_probe/xiaoqi.jpg", "pic.jpg")
 
 函数 入口() {
     变量 应用值: 应用 = 创建应用()
@@ -29,6 +19,6 @@
         .获取("/js", 处理js)
         .获取("/missing", 处理missing)
         .获取("/evil", 处理evil)
-        .获取("/download", 处理download);
-    应用值.运行();
+        .获取("/download", 处理download)
+    应用值.运行()
 }
