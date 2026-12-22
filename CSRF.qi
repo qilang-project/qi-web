@@ -23,8 +23,7 @@
 }
 
 公开 函数 CSRF隐藏字段(上下文值: 上下文) : 字符串 {
-    返回 "<input type=\"hidden\" name=\"_csrf\" value=\""
-        + HTML转义(CSRF令牌(上下文值)) + "\">";
+    返回 "<input type=\"hidden\" name=\"_csrf\" value=\"${HTML转义(CSRF令牌(上下文值))}\">";
 }
 
 公开 函数 创建CSRF中间件(Cookie名: 字符串, 密钥: 字符串, 安全Cookie: 整数) : 函数(函数(上下文): 响应, 上下文): 响应 {

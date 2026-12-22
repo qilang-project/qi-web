@@ -33,13 +33,11 @@
 
 函数 首页处理(上下文值: 上下文) : 响应 {
     返回 HTML(
-        "<h1>Qi WebSocket Demo</h1>" +
-        "<p>连接到 ws://127.0.0.1:6759/echo 试试</p>" +
-        "<script>" +
-        "const ws = new WebSocket('ws://' + location.host + '/echo');" +
-        "ws.onopen = () => ws.send('hello qi');" +
-        "ws.onmessage = e => document.body.innerHTML += '<p>'+e.data+'</p>';" +
-        "</script>"
+        `<h1>Qi WebSocket Demo</h1>
+<p>连接到 ws://127.0.0.1:6759/echo 试试</p>
+<script>
+const ws = new WebSocket('ws://' + location.host + '/echo');ws.onopen = () => ws.send('hello qi');ws.onmessage = e => document.body.innerHTML += '<p>'+e.data+'</p>';
+</script>`
     )
 }
 

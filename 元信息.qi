@@ -219,9 +219,8 @@
 
 // 包成可直接塞进 <head> 的 <script type="application/ld+json"> 块
 公开 函数 渲染结构化(节点表: 字符串) : 字符串 {
-    返回 "    <script type=\"application/ld+json\">"
-        + JSONLD文档(节点表)
-        + "</script>\n";
+    返回 "    <script type=\"application/ld+json\">${JSONLD文档(节点表)}</script>
+";
 }
 
 // ══════════════ robots.txt / sitemap.xml ══════════════

@@ -167,8 +167,7 @@
         // 异常里常带句柄值、SQL 片段、文件路径，不该给访客看。
         输出.打印行("[qi-web] 处理 " + 上下文值.请求路径文本 + " 时抛了异常：" + 错误);
         出 = 状态响应(500, "Internal Server Error", "text/html; charset=utf-8",
-            "<div style=\"padding:32px;text-align:center;color:#666;font-family:"
-            + "system-ui,sans-serif\">这一页出了点问题，刷新一下试试。</div>");
+            `<div style="padding:32px;text-align:center;color:#666;font-family:system-ui,sans-serif">这一页出了点问题，刷新一下试试。</div>`);
     }
     返回 出;
 }
@@ -182,8 +181,7 @@
         // 因为异常原文里常带句柄值、SQL 片段、文件路径。
         输出.打印行("[qi-web] 处理 " + 请求值.路径 + " 时抛了异常：" + 错误);
         出 = 状态响应(500, "Internal Server Error", "text/html; charset=utf-8",
-            "<div style=\"padding:32px;text-align:center;color:#666;"
-            + "font-family:system-ui,sans-serif\">这一页出了点问题，刷新一下试试。</div>");
+            `<div style="padding:32px;text-align:center;color:#666;font-family:system-ui,sans-serif">这一页出了点问题，刷新一下试试。</div>`);
     }
     返回 出;
 }

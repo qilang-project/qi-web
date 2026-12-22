@@ -77,10 +77,9 @@
     如果 (字符串::字节长度(会话表名) > 0) {
         会话表名值 = 会话表名;
     }
-    数据库.执行(库, "CREATE TABLE IF NOT EXISTS " + 用户表名值
-        + " (id INTEGER PRIMARY KEY AUTOINCREMENT, 用户名 TEXT UNIQUE, 盐 TEXT, 密码哈希 TEXT, 创建时间 TEXT)");
-    数据库.执行(库, "CREATE TABLE IF NOT EXISTS " + 会话表名值
-        + " (token TEXT PRIMARY KEY, 用户id INTEGER, 过期 INTEGER)");
+    数据库.执行(库, "CREATE TABLE IF NOT EXISTS ${用户表名值}
+ (id INTEGER PRIMARY KEY AUTOINCREMENT, 用户名 TEXT UNIQUE, 盐 TEXT, 密码哈希 TEXT, 创建时间 TEXT)");
+    数据库.执行(库, "CREATE TABLE IF NOT EXISTS ${会话表名值} (token TEXT PRIMARY KEY, 用户id INTEGER, 过期 INTEGER)");
     返回 库;
 }
 
@@ -127,8 +126,7 @@
     变量 盐: 字符串 = 生成盐();
     变量 哈希: 字符串 = 口令哈希(盐, 密码);
     变量 时刻: 字符串 = 时间.格式化本地(时间.现在(), "%Y-%m-%d %H:%M:%S");
-    数据库.执行(库, "INSERT INTO " + 用户表名值 + " (用户名, 盐, 密码哈希, 创建时间) VALUES ('"
-        + 转义(用户名净) + "', '" + 盐 + "', '" + 哈希 + "', '" + 转义(时刻) + "')");
+    数据库.执行(库, "INSERT INTO ${用户表名值} (用户名, 盐, 密码哈希, 创建时间) VALUES ('${转义(用户名净)}', '${盐}', '${哈希}', '${转义(时刻)}')");
     返回 取单数(
         数据库.查询(库, "SELECT id FROM " + 用户表名值 + " WHERE 用户名 = '" + 转义(用户名净) + "'"), "id");
 }
@@ -154,8 +152,7 @@
 公开 函数 建会话(库: 整数, 用户id: 整数, 时长秒: 整数) : 字符串 {
     变量 token: 字符串 = 字符串::替换(随机.UUID(), "-", "");
     变量 过期: 整数 = 现在秒() + 时长秒;
-    数据库.执行(库, "INSERT INTO " + 会话表名值 + " (token, 用户id, 过期) VALUES ('"
-        + token + "', " + 整数转字符串(用户id) + ", " + 整数转字符串(过期) + ")");
+    数据库.执行(库, "INSERT INTO ${会话表名值} (token, 用户id, 过期) VALUES ('${token}', ${用户id}, ${过期})");
     返回 token;
 }
 
@@ -166,8 +163,7 @@
     }
     数据库.执行(库, "DELETE FROM " + 会话表名值 + " WHERE 过期 <= " + 整数转字符串(现在秒()));
     变量 行JSON: 字符串 = 数据库.查询(库,
-        "SELECT 用户id AS id FROM " + 会话表名值 + " WHERE token = '" + 转义(token)
-        + "' AND 过期 > " + 整数转字符串(现在秒()));
+        "SELECT 用户id AS id FROM ${会话表名值} WHERE token = '${转义(token)}' AND 过期 > ${现在秒()}");
     返回 取单数(行JSON, "id");
 }
 

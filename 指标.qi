@@ -482,8 +482,9 @@
     变量 说明: 字符串 = 表库::获取字符串(名说明, 名);
     如果 (字符串::字节长度(说明) == 0) { 说明 = 名; }
 
-    变量 出: 字符串 = "# HELP " + 名 + " " + 一行(说明) + "\n"
-        + "# TYPE " + 名 + " " + 类型名(种类) + "\n";
+    变量 出: 字符串 = "# HELP ${名} ${一行(说明)}
+# TYPE ${名} ${类型名(种类)}
+";
     变量 i: 整数 = 0;
     当 (i < 系列数) {
         如果 (列表库::获取整数(系列名下标, i) == n) {
@@ -527,15 +528,16 @@
 // 指标系统**关于自己**的几条。qi_web_metric_overflow_total 不为零就说明
 // 该调 系列上限() 或者有谁在制造高基数标签了。
 函数 内建指标() : 字符串 {
-    返回 "# HELP qi_web_uptime_seconds 进程启动至今的秒数\n"
-        + "# TYPE qi_web_uptime_seconds gauge\n"
-        + "qi_web_uptime_seconds " + 毫秒转秒文本(时间.现在毫秒() - 起始毫秒) + "\n"
-        + "# HELP qi_web_metric_series 已经建出来的时间序列条数\n"
-        + "# TYPE qi_web_metric_series gauge\n"
-        + "qi_web_metric_series " + 整数转字符串(系列数) + "\n"
-        + "# HELP qi_web_metric_overflow_total 因超出系列上限被丢掉的记录次数\n"
-        + "# TYPE qi_web_metric_overflow_total counter\n"
-        + "qi_web_metric_overflow_total " + 整数转字符串(同步::读原子(溢出原子)) + "\n";
+    返回 "# HELP qi_web_uptime_seconds 进程启动至今的秒数
+# TYPE qi_web_uptime_seconds gauge
+qi_web_uptime_seconds ${毫秒转秒文本(时间.现在毫秒() - 起始毫秒)}
+# HELP qi_web_metric_series 已经建出来的时间序列条数
+# TYPE qi_web_metric_series gauge
+qi_web_metric_series ${系列数}
+# HELP qi_web_metric_overflow_total 因超出系列上限被丢掉的记录次数
+# TYPE qi_web_metric_overflow_total counter
+qi_web_metric_overflow_total ${同步::读原子(溢出原子)}
+";
 }
 
 // ── 谁能抓 ──────────────────────────────────────────────────────

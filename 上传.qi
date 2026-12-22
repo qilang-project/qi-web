@@ -484,8 +484,7 @@
     如果 (安全值 > 100) { 安全值 = 100; }
     变量 宽: 字符串 = 整数转字符串(安全值);
     返回 块加原文(创建片段(),
-        "<span class=\"qi-track\"><span class=\"qi-fill\" style=\"width:"
-        + 宽 + "%\"></span></span>");
+        "<span class=\"qi-track\"><span class=\"qi-fill\" style=\"width:${宽}%\"></span></span>");
 }
 
 // ── 内部 ────────────────────────────────────────────────────────

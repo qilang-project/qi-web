@@ -660,9 +660,7 @@
 }
 
 函数 出错片段() : 字符串 {
-    返回 "<div style=\"padding:32px;text-align:center;color:#8b7d76;"
-        + "font-family:system-ui,sans-serif\">这一页出了点问题，"
-        + "刷新一下试试。</div>";
+    返回 `<div style="padding:32px;text-align:center;color:#8b7d76;font-family:system-ui,sans-serif">这一页出了点问题，刷新一下试试。</div>`;
 }
 
 公开 函数 实时页面布局(标题: 字符串, WS路径: 字符串, 初始片段: 字符串) : 字符串 {
@@ -801,9 +799,8 @@
     // qiLiveStart 那句管的是「布局层已经先发过一份运行时」的情况（普通页也要
     // 下拉/确认框，见 组件脚本()）：那时运行时已经跑完了，读不到后来的 QI_LIVE，
     // 得主动喊一嗓子。运行时还没来就是个 undefined，跳过，由它自己读 QI_LIVE 启动。
-    变量 s: 字符串 = "<script>window.QI_LIVE={ws:\"" + ws路径 + "\",sub:" + 载荷
-        + ",hb:" + 整数转字符串(心跳毫秒) + ",nav:" + 整数转字符串(用轻路由) + "};"
-        + "if(window.qiLiveStart)window.qiLiveStart(window.QI_LIVE);</script>\n";
+    变量 s: 字符串 = "<script>window.QI_LIVE={ws:\"${ws路径}\",sub:${载荷},hb:${心跳毫秒},nav:${用轻路由}};if(window.qiLiveStart)window.qiLiveStart(window.QI_LIVE);</script>
+";
     s = s + "<script>" + 运行时脚本源() + "</script>";
     返回 s;
 }

@@ -11,17 +11,24 @@
 
 // 一段固定的「AI 回答」：markdown + 表格块 + 卡片块（带动作按钮）
 函数 假回答() : 字符串 {
-    返回 "本月各店 **KX-500 变频空调** 的库存如下：\n\n"
-        + "```表格\n{\"表头\":[\"门店\",\"库存\",\"价格\"],\"行\":[[\"东门店\",\"7 台\",\"3299 元\"],[\"西门店\",\"2 台\",\"3299 元\"]]}\n```\n\n"
-        + "西门店库存紧张，建议优先出东门店的货。要不要现在给客户开一单？\n\n"
-        + "```卡片:开单确认\n{\"标题\":\"开单确认\",\"字段\":{\"型号\":\"KX-500\",\"台数\":\"1 台\",\"金额\":\"3299 元\"},\"动作\":[{\"名\":\"确认开单\",\"动作\":\"kaidan\",\"参数\":{\"型号\":\"KX-500\",\"台数\":1}}]}\n```"
+    返回 "本月各店 **KX-500 变频空调** 的库存如下：
+
+```表格
+{\"表头\":[\"门店\",\"库存\",\"价格\"],\"行\":[[\"东门店\",\"7 台\",\"3299 元\"],[\"西门店\",\"2 台\",\"3299 元\"]]}
+```
+
+西门店库存紧张，建议优先出东门店的货。要不要现在给客户开一单？
+
+```卡片:开单确认
+{\"标题\":\"开单确认\",\"字段\":{\"型号\":\"KX-500\",\"台数\":\"1 台\",\"金额\":\"3299 元\"},\"动作\":[{\"名\":\"确认开单\",\"动作\":\"kaidan\",\"参数\":{\"型号\":\"KX-500\",\"台数\":1}}]}
+```"
 }
 
 函数 演示页(上下文值: 上下文) : 响应 {
-    变量 页: 字符串 = "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
-        + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        + "<title>富聊天演示</title><style>body{margin:0;background:#f1f5f9;font-family:'PingFang SC',system-ui,sans-serif;padding:24px}h2{max-width:860px;margin:0 auto 16px}</style></head><body>"
-        + "<h2>qi-web 富聊天 · 渐进式 markdown + 表格 + 卡片（借鉴 aigui）</h2>"
+    变量 页: 字符串 = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>富聊天演示</title><style>body{margin:0;background:#f1f5f9;font-family:'PingFang SC',system-ui,sans-serif;padding:24px}h2{max-width:860px;margin:0 auto 16px}</style></head><body>
+<h2>qi-web 富聊天 · 渐进式 markdown + 表格 + 卡片（借鉴 aigui）</h2>`
     页 = 页 + 富聊天界面("门店助手（演示）", "问我「KX-500 各店还有多少」试试渲染。", "/stream", "/action")
     页 = 页 + "</body></html>"
     返回 HTML(页)

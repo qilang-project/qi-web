@@ -13,10 +13,10 @@
 
 函数 上传页面(上下文值: 上下文) : 响应 {
     返回 HTML(
-        "<form method='POST' action='/upload' enctype='multipart/form-data'>" +
-        "<input name='name' placeholder='你的名字'/><br/>" +
-        "<input name='avatar' type='file'/><br/>" +
-        "<button>上传</button></form>"
+        `<form method='POST' action='/upload' enctype='multipart/form-data'>
+<input name='name' placeholder='你的名字'/><br/>
+<input name='avatar' type='file'/><br/>
+<button>上传</button></form>`
     )
 }
 
