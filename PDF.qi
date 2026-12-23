@@ -1,0 +1,67 @@
+// Qi Web - 通用 HTML → PDF 导出工具（无头 Chrome / Chromium 自动探测）
+//
+// 业务层只需构造 HTML 文档字符串，调用 HTML转PDF文件 或 HTML转PDF下载响应 即可输出印刷级 PDF。
+
+包 Web;
+
+导入 标准库.字符串;
+导入 标准库.JSON 作为 J;
+导入 标准库.输入输出 作为 IO;
+导入 标准库.进程 作为 进程;
+导入 标准库.操作系统 作为 系统;
+导入 标准库.时间;
+
+公开 函数 查找无头浏览器() : 字符串 {
+    变量 环境变量路径: 字符串 = 系统.获取环境变量("QI_CHROME_BIN");
+    如果 (字符串::字节长度(环境变量路径) > 0 且 IO.文件存在(环境变量路径) == 1) {
+        返回 环境变量路径;
+    }
+    变量 候选1: 字符串 = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+    如果 (IO.文件存在(候选1) == 1) { 返回 候选1; }
+    变量 候选2: 字符串 = "/Applications/Chromium.app/Contents/MacOS/Chromium";
+    如果 (IO.文件存在(候选2) == 1) { 返回 候选2; }
+    变量 候选3: 字符串 = "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
+    如果 (IO.文件存在(候选3) == 1) { 返回 候选3; }
+    变量 候选4: 字符串 = "/usr/bin/google-chrome";
+    如果 (IO.文件存在(候选4) == 1) { 返回 候选4; }
+    变量 候选5: 字符串 = "/usr/bin/chromium";
+    如果 (IO.文件存在(候选5) == 1) { 返回 候选5; }
+    变量 候选6: 字符串 = "/usr/bin/chromium-browser";
+    如果 (IO.文件存在(候选6) == 1) { 返回 候选6; }
+    返回 "";
+}
+
+// 将 HTML 字符串打印为 PDF 文件（返回 1=成功，0=失败）
+公开 函数 HTML转PDF文件(HTML正文: 字符串, 目标PDF路径: 字符串) : 整数 {
+    变量 浏览器: 字符串 = 查找无头浏览器();
+    如果 (字符串::字节长度(浏览器) == 0) { 返回 0; }
+    变量 临时HTML: 字符串 = 目标PDF路径 + ".src.html";
+    IO.写入文件(临时HTML, HTML正文);
+
+    变量 参数组: 整数 = J.创建数组();
+    J.数组添加字符串(参数组, "--headless=new");
+    J.数组添加字符串(参数组, "--disable-gpu");
+    J.数组添加字符串(参数组, "--no-sandbox");
+    J.数组添加字符串(参数组, "--no-pdf-header-footer");
+    J.数组添加字符串(参数组, "--print-to-pdf=" + 目标PDF路径);
+    J.数组添加字符串(参数组, "file://" + 临时HTML);
+    变量 参数文: 字符串 = J.转字符串(参数组);
+    J.删除(参数组);
+
+    进程.执行(浏览器, 参数文);
+    如果 (IO.文件存在(临时HTML) == 1) {
+        IO.删除文件(临时HTML);
+    }
+    如果 (IO.文件存在(目标PDF路径) == 1) { 返回 1; }
+    返回 0;
+}
+
+// 一步将 HTML 字符串渲染为 PDF 并返回下载响应（自动写临时文件；若本机无无头浏览器回退 HTML 预览）
+公开 函数 HTML转PDF响应(HTML正文: 字符串, 文件名: 字符串) : 响应 {
+    变量 临时PDF: 字符串 = "/tmp/qi-web-pdf-" + 整数转字符串(时间.当前毫秒()) + ".pdf";
+    变量 成: 整数 = HTML转PDF文件(HTML正文, 临时PDF);
+    如果 (成 == 0) {
+        返回 HTML(HTML正文);
+    }
+    返回 下载文件(临时PDF, 如果 字符串::字节长度(文件名) > 0 { 文件名 } 否则 { "document.pdf" });
+}

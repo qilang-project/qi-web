@@ -26,7 +26,7 @@ import { registerBuiltinComponents } from './app/builtins';
 import { mount } from './app/directives';
 import { ai, api, ApiError, createApi, live, liveSSE } from './app/protocol';
 import { createRouter } from './app/router';
-import { confirm, createModal, injectAppStyle, toast } from './app/ui';
+import { compressImage, confirm, createModal, injectAppStyle, toast } from './app/ui';
 import { initTheme, theme } from './app/theme';
 import { autoStartLiveReload, enableLiveReload } from './app/live-reload';
 import { qiRich } from './rich';
@@ -78,6 +78,7 @@ export const Qi = {
   toast,
   confirm,
   createModal,
+  compressImage,
 };
 
 export type QiFramework = typeof Qi;

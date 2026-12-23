@@ -6,7 +6,7 @@
 //   ../assets/qiui-app.js                        QiUI 双模前端框架（Signals + q-* 指令 + qi.html + 协议层）
 //   ../前端资产.qi           四份产物都作为原始字符串常量编译进二进制（单文件部署）
 import { build, transform } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -106,3 +106,22 @@ console.log(`qiui-json.js  ${kb(jsonJs)}`);
 console.log(`qiui-app.js   ${kb(appJs)}  (内含框架样式 ${kb(appRuntimeCss)})`);
 console.log(`qiui.css      ${kb(appCss)}`);
 console.log(`前端资产.qi   已生成`);
+
+// 4. 同步编辑器元数据（qiui.d.ts 与 qiui.html-data.json）到 qi-vscode 扩展目录（如在 monorepo 中）
+const dtsPath = join(assetDir, 'qiui.d.ts');
+const htmlDataPath = join(assetDir, 'qiui.html-data.json');
+if (existsSync(htmlDataPath)) {
+  JSON.parse(readFileSync(htmlDataPath, 'utf8'));
+}
+const vscodeDir = join(here, '..', '..', '..', 'qi', 'qi-vscode');
+if (existsSync(vscodeDir)) {
+  if (existsSync(dtsPath)) {
+    mkdirSync(join(vscodeDir, 'types'), { recursive: true });
+    copyFileSync(dtsPath, join(vscodeDir, 'types', 'qiui.d.ts'));
+  }
+  if (existsSync(htmlDataPath)) {
+    mkdirSync(join(vscodeDir, 'data'), { recursive: true });
+    copyFileSync(htmlDataPath, join(vscodeDir, 'data', 'qiui.html-data.json'));
+  }
+  console.log(`qi-vscode     已同步 types/qiui.d.ts 与 data/qiui.html-data.json`);
+}

@@ -560,7 +560,7 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
       headers,
       signal: abortCtrl.signal,
     };
-    if (bodyVal !== undefined && method !== 'GET' && method !== 'HEAD') {
+    if (bodyVal !== undefined && method !== 'GET') {
       if (!headers['Content-Type']) headers['Content-Type'] = 'application/json';
       init.body = typeof bodyVal === 'string' ? bodyVal : JSON.stringify(bodyVal);
     }
@@ -781,5 +781,146 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
     connected,
     send,
     abort,
+  };
+}
+
+export interface ChatSessionMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  label: string;
+  text: string;
+  steps?: AgentStep[];
+  answer?: string;
+  streaming?: boolean;
+}
+
+export interface ChatSessionOptions {
+  url: string;
+  method?: 'POST' | 'GET';
+  toolLabels?: ToolLabelMap;
+  scrollSelector?: string;
+  getModel?: () => string;
+  getMessages: () => ChatSessionMessage[];
+  setBusy?: (busy: boolean) => void;
+  onDone?: (snap: AgentStreamSnapshot) => void;
+}
+
+export interface ChatSessionController {
+  send(userDisplayText: string, body?: unknown): boolean;
+  abort(): void;
+  isBusy(): boolean;
+  waitingFirstByte(): boolean;
+}
+
+/**
+ * 复用型 AI 流式对话会话控制器：自动维护消息数组、首字等待态、工具步骤累加、滚底与中止。
+ */
+export function createChatSession(opts: ChatSessionOptions): ChatSessionController {
+  let activeStream: AgentChatStreamHandle | null = null;
+  let busy = false;
+
+  const setBusy = (v: boolean) => {
+    busy = v;
+    if (opts.setBusy) opts.setBusy(v);
+  };
+
+  const scrollDown = () => {
+    if (!opts.scrollSelector || typeof document === 'undefined') return;
+    queueMicrotask(() => {
+      const el = document.querySelector(opts.scrollSelector!);
+      if (el) el.scrollTop = el.scrollHeight;
+    });
+  };
+
+  const abort = () => {
+    if (activeStream) {
+      activeStream.abort();
+      activeStream = null;
+    }
+    setBusy(false);
+  };
+
+  const send = (userDisplayText: string, body?: unknown): boolean => {
+    const msg = String(userDisplayText || '').trim();
+    if (!msg || busy) return false;
+    const list = opts.getMessages();
+    list.push({ id: 'u' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), role: 'user', label: '', text: msg });
+    scrollDown();
+    setBusy(true);
+
+    const replyId = 'a' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+    let replyIdx = -1;
+    const fallbackModel = (opts.getModel && opts.getModel()) || 'AI';
+
+    const ensureReply = (snap: Partial<AgentStreamSnapshot>) => {
+      if (replyIdx < 0) {
+        replyIdx = list.length;
+        list.push({
+          id: replyId,
+          role: 'assistant',
+          label: snap.model || fallbackModel,
+          text: snap.rawText || '',
+          steps: snap.steps || [],
+          answer: snap.answer || '',
+          streaming: Boolean(snap.streaming),
+        });
+      } else {
+        const m = list[replyIdx];
+        if (!m) return;
+        m.label = snap.model || m.label;
+        m.text = snap.rawText || '';
+        m.steps = snap.steps || [];
+        m.answer = snap.answer || '';
+        m.streaming = Boolean(snap.streaming);
+      }
+      scrollDown();
+    };
+
+    activeStream = aiChatStream({
+      url: opts.url,
+      method: opts.method || 'POST',
+      body: body !== undefined ? body : { message: msg },
+      model: fallbackModel,
+      toolLabels: opts.toolLabels,
+      onUpdate(snap) {
+        if (snap.hasProcess || snap.answer || snap.rawText) ensureReply(snap);
+      },
+      onDone(snap) {
+        ensureReply({
+          ...snap,
+          answer: (replyIdx < 0 && !snap.answer && !snap.hasProcess) ? '（未收到模型回复）' : snap.answer,
+          streaming: false,
+        });
+        activeStream = null;
+        setBusy(false);
+        scrollDown();
+        if (opts.onDone) opts.onDone(snap);
+      },
+      onError(err) {
+        ensureReply({
+          model: '提示',
+          rawText: '',
+          steps: [],
+          answer: err.message || '请求失败',
+          streaming: false,
+        });
+        activeStream = null;
+        setBusy(false);
+        scrollDown();
+      },
+    });
+    return true;
+  };
+
+  return {
+    send,
+    abort,
+    isBusy: () => busy,
+    waitingFirstByte: () => {
+      if (!busy) return false;
+      const list = opts.getMessages();
+      if (!list.length) return true;
+      return list[list.length - 1].role === 'user';
+    },
   };
 }

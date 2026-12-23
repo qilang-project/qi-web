@@ -1,0 +1,86 @@
+// Qi Web - 通用 AI 对话与诊断历史存储（SQLite 按用户隔离，幂等建表）
+//
+// 让基于 qi-web + qi-harness 的应用无需反复手写对话/诊断历史表与分页 CRUD：
+//   初始化AI历史表(库)
+//   保存AI历史(库, 用户ID, 类别, 标签, 标题, 提问, 回复, 模型名)
+//   列AI历史JSON(库, 用户ID, 类别, 上限)
+//   删除AI历史(库, 用户ID, 记录ID)
+
+包 Web;
+
+导入 标准库.数据库;
+导入 标准库.JSON 作为 J;
+导入 标准库.字符串;
+导入 标准库.时间;
+
+公开 函数 初始化AI历史表(库: 整数) : 整数 {
+    如果 (库 <= 0) { 返回 0; }
+    数据库.执行(库, `CREATE TABLE IF NOT EXISTS ai_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        category TEXT NOT NULL,
+        asset TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        reply TEXT NOT NULL,
+        model TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL
+    )`);
+    数据库.执行(库, `CREATE INDEX IF NOT EXISTS idx_ai_history_user_time ON ai_history(user_id, created_at DESC)`);
+    返回 1;
+}
+
+公开 函数 保存AI历史(库: 整数, 用户ID: 整数, 类别: 字符串, 关联标签: 字符串, 标题: 字符串, 提问: 字符串, 回复: 字符串, 模型名: 字符串) : 整数 {
+    如果 (库 <= 0 或 用户ID <= 0 或 字符串::字节长度(字符串::去空白(回复)) == 0) { 返回 0; }
+    变量 实类: 字符串 = 如果 字符串::字节长度(类别) > 0 { 类别 } 否则 { "chat" };
+    变量 实题: 字符串 = 字符串::去空白(标题);
+    如果 (字符串::字节长度(实题) == 0) {
+        实题 = 字符串::去空白(提问);
+    }
+    变量 参: 整数 = J.创建数组();
+    J.数组添加整数(参, 用户ID);
+    J.数组添加字符串(参, 实类);
+    J.数组添加字符串(参, 关联标签);
+    J.数组添加字符串(参, 实题);
+    J.数组添加字符串(参, 提问);
+    J.数组添加字符串(参, 回复);
+    J.数组添加字符串(参, 模型名);
+    J.数组添加整数(参, 时间.当前毫秒());
+    变量 参文: 字符串 = J.转字符串(参);
+    J.删除(参);
+    数据库.执行参数(库, "INSERT INTO ai_history (user_id, category, asset, title, prompt, reply, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", 参文);
+    返回 1;
+}
+
+公开 函数 列AI历史JSON(库: 整数, 用户ID: 整数, 类别: 字符串, 上限: 整数) : 字符串 {
+    如果 (库 <= 0 或 用户ID <= 0) { 返回 "[]"; }
+    变量 限: 整数 = 如果 上限 > 0 且 上限 <= 200 { 上限 } 否则 { 60 };
+    变量 净类: 字符串 = 字符串::去空白(类别);
+    变量 参: 整数 = J.创建数组();
+    J.数组添加整数(参, 用户ID);
+    变量 sql: 字符串 = "";
+    如果 (字符串::字节长度(净类) > 0) {
+        J.数组添加字符串(参, 净类);
+        J.数组添加整数(参, 限);
+        sql = "SELECT id, category, asset, title, prompt, reply, model, created_at FROM ai_history WHERE user_id = ? AND category = ? ORDER BY created_at DESC LIMIT ?";
+    } 否则 {
+        J.数组添加整数(参, 限);
+        sql = "SELECT id, category, asset, title, prompt, reply, model, created_at FROM ai_history WHERE user_id = ? ORDER BY created_at DESC LIMIT ?";
+    }
+    变量 参文: 字符串 = J.转字符串(参);
+    J.删除(参);
+    变量 文: 字符串 = 数据库.查询参数(库, sql, 参文);
+    如果 (字符串::字节长度(文) == 0) { 返回 "[]"; }
+    返回 文;
+}
+
+公开 函数 删除AI历史(库: 整数, 用户ID: 整数, 记录ID: 整数) : 整数 {
+    如果 (库 <= 0 或 用户ID <= 0 或 记录ID <= 0) { 返回 0; }
+    变量 参: 整数 = J.创建数组();
+    J.数组添加整数(参, 记录ID);
+    J.数组添加整数(参, 用户ID);
+    变量 参文: 字符串 = J.转字符串(参);
+    J.删除(参);
+    数据库.执行参数(库, "DELETE FROM ai_history WHERE id = ? AND user_id = ?", 参文);
+    返回 1;
+}

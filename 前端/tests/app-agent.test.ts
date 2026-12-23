@@ -220,4 +220,46 @@ describe('<qi-agent-message> component & qiRich GFM table', () => {
     expect(el.querySelectorAll('table th').length).toBe(2);
     expect(el.querySelector('table td b')?.textContent).toBe('2');
   });
+
+  it('upgrades <qi-agent-message> inside q-for template and updates reactive streaming props', () => {
+    let refState: Record<string, unknown> | null = null;
+    scope('forAgentTest', ({ onMount }) => {
+      onMount((s) => { refState = s; });
+      return {
+        messages: [] as Array<Record<string, unknown>>,
+        labels: { advisor_portfolio_audit: '全组合量化体检' },
+      };
+    });
+    document.body.innerHTML = `
+      <div q-scope="forAgentTest">
+        <template q-for="m in messages" q-key="m.id">
+          <qi-agent-message :steps="m.steps" :answer="m.answer" :text="m.text" :model="m.label" :streaming="m.streaming" :tool-labels="labels"></qi-agent-message>
+        </template>
+      </div>
+    `;
+    mount(document.body);
+    return Promise.resolve().then(() => {
+      const msgs = (refState as { messages: Array<Record<string, unknown>> }).messages;
+      msgs.push({
+        id: 'a1',
+        label: 'deepseek-flash',
+        text: '',
+        steps: [{ kind: 'tools', items: [{ id: 't1', name: 'advisor_portfolio_audit', label: '全组合量化体检', target: '', argsText: '', status: 'running' }] }],
+        answer: '',
+        streaming: true,
+      });
+
+      expect(document.querySelector('.qi-agent-answer')?.textContent).not.toBe('true');
+      expect(document.querySelector('.qi-agent-proc-title')?.textContent).toContain('全组合量化体检');
+
+      // 模拟流式推送最终 Markdown 回答并收尾
+      msgs[0].steps = [{ kind: 'tools', items: [{ id: 't1', name: 'advisor_portfolio_audit', label: '全组合量化体检', target: '', argsText: '', status: 'done', summary: '已扫描 6 只持仓' }] }];
+      msgs[0].answer = '| 标的 | 建议 |\n|---|---|\n| NVDA | **逢低加仓** |';
+      msgs[0].streaming = false;
+
+      const ans = document.querySelector('.qi-agent-answer');
+      expect(ans?.textContent).toContain('NVDA');
+      expect(ans?.querySelector('table td b')?.textContent).toBe('逢低加仓');
+    });
+  });
 });

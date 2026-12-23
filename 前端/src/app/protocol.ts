@@ -13,6 +13,7 @@ import { qiRich } from '../rich';
 import {
   AgentStreamAccumulator,
   aiChatStream,
+  createChatSession,
   formatToolCall,
   parseAgentStream,
 } from './agent';
@@ -538,6 +539,7 @@ export function aiWorkflow(opts: WorkflowOptions): WorkflowHandle {
 export const ai = {
   stream: aiStream,
   chatStream: aiChatStream,
+  createChatSession,
   parseAgentStream,
   formatToolCall,
   AgentStreamAccumulator,

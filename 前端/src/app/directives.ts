@@ -423,13 +423,20 @@ function bindDirectiveAttr(el: Element, name: string, expr: string, ctx: EvalCtx
   if (name.indexOf('q-bind:') === 0 || name.charAt(0) === ':') {
     const targetAttr = name.charAt(0) === ':' ? name.slice(1) : name.slice(7);
     const customEl = el as QiCustomElement;
-    const isCustomProp = typeof customEl.__qiSetProp === 'function'
-      && targetAttr !== 'class' && targetAttr !== 'style' && targetAttr !== 'id';
+    if (
+      isDefinedElement(el.tagName) &&
+      typeof customEl.__qiSetProp !== 'function' &&
+      typeof customElements !== 'undefined' &&
+      typeof customElements.upgrade === 'function'
+    ) {
+      customElements.upgrade(el);
+    }
+    const isCustomTarget = targetAttr !== 'class' && targetAttr !== 'style' && targetAttr !== 'id';
     effect(() => {
       const raw = evalExpression(expr, ctx, el);
       const val = isSignal(raw) ? raw() : raw;
-      if (isCustomProp) {
-        customEl.__qiSetProp!(targetAttr, val);
+      if (isCustomTarget && typeof customEl.__qiSetProp === 'function') {
+        customEl.__qiSetProp(targetAttr, val);
       } else if (targetAttr === 'class' && typeof val === 'object' && val !== null) {
         applyClassObject(el, val as Record<string, unknown>);
       } else if (targetAttr === 'style' && typeof val === 'object' && val !== null) {
@@ -553,9 +560,17 @@ function walkElement(el: Element, ctx: EvalCtx): void {
     return;
   }
 
-  // 自定义元素（Qi.define）先绑定其宿主上的指令（含 :prop / @event），其内部由组件自身管理，
-  // 仅对父模板传入的 slot 子节点继续递归绑定父作用域指令
+  // 自定义元素（Qi.define）先确保在脱离文档的 Fragment 中（q-for / q-if）已完成升级，
+  // 再绑定宿主指令（含 :prop / @event）；仅对父模板传入的 slot 子节点继续递归绑定
   const isCustom = isDefinedElement(el.tagName);
+  if (
+    isCustom &&
+    typeof (el as QiCustomElement).__qiSetProp !== 'function' &&
+    typeof customElements !== 'undefined' &&
+    typeof customElements.upgrade === 'function'
+  ) {
+    customElements.upgrade(el);
+  }
   for (const attr of Array.from(el.attributes)) {
     const n = attr.name;
     if (n.indexOf('q-') === 0 || n.charAt(0) === ':' || n.charAt(0) === '@') {
