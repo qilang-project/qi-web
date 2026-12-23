@@ -1,0 +1,389 @@
+[q-cloak] {
+  display: none !important;
+}
+
+#qi-toast-stack {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 100010;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 360px;
+  pointer-events: none;
+}
+
+.qi-toast {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 10px 15px;
+  border-radius: var(--qi-radius-sm, 10px);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #f8fafc;
+  background: #1e293b;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  animation: qi-toast-in 0.16s ease-out;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.qi-toast-ok {
+  background: #065f46;
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+.qi-toast-warn {
+  background: #92400e;
+  border-color: rgba(251, 191, 36, 0.4);
+}
+
+.qi-toast-err {
+  background: #991b1b;
+  border-color: rgba(248, 113, 113, 0.45);
+}
+
+.qi-toast-out {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+@keyframes qi-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ── <qi-agent-message> 结构化思考与工具调用内置样式（自动适配亮/暗主题）── */
+.qi-agent-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.qi-agent-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted, var(--qi-muted, #64748b));
+  letter-spacing: 0.01em;
+}
+
+.qi-agent-proc {
+  border: 1px solid var(--border, var(--qi-line, #dbe3f0));
+  background: var(--bg, var(--qi-bg, #f4f6fb));
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color 0.16s ease;
+}
+
+.qi-agent-proc.is-busy {
+  border-color: rgba(59, 130, 246, 0.42);
+}
+
+.qi-agent-proc-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted, var(--qi-ink-soft, #475569));
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.qi-agent-proc-head:hover {
+  background: var(--bg-hover, var(--qi-hover, rgba(148, 163, 184, 0.12)));
+  color: var(--text, var(--qi-ink, #0f172a));
+}
+
+.qi-agent-proc-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.qi-agent-proc-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qi-agent-spin {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  border-radius: 999px;
+  border: 2px solid rgba(59, 130, 246, 0.25);
+  border-top-color: var(--accent, var(--qi-accent, #3b82f6));
+  animation: qi-spin 0.75s linear infinite;
+}
+
+@keyframes qi-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.qi-agent-check {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(16, 185, 129, 0.15);
+  color: var(--up, var(--qi-ok, #059669));
+}
+
+.qi-agent-chev {
+  flex: none;
+  font-size: 11px;
+  opacity: 0.7;
+  transition: transform 0.16s ease;
+}
+
+.qi-agent-proc.is-open .qi-agent-chev {
+  transform: rotate(180deg);
+}
+
+.qi-agent-proc-body {
+  padding: 6px 11px 10px;
+  border-top: 1px solid var(--border, var(--qi-line, #dbe3f0));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qi-agent-thought {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted, var(--qi-muted, #64748b));
+  border-left: 2px solid var(--border, var(--qi-line-strong, #cbd5e1));
+  padding-left: 9px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.qi-agent-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qi-tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 9px;
+  margin: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border, var(--qi-line, #dbe3f0));
+  background: var(--bg-card, var(--qi-surface, #ffffff));
+  color: var(--text, var(--qi-ink, #0f172a));
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.qi-tool-chip:hover,
+.qi-tool-chip.is-selected {
+  border-color: var(--accent, var(--qi-accent, #3b82f6));
+  background: var(--accent-soft, var(--qi-accent-soft, rgba(59, 130, 246, 0.12)));
+}
+
+.qi-tool-chip.is-running {
+  border-color: rgba(59, 130, 246, 0.5);
+  background: var(--accent-soft, var(--qi-accent-soft, rgba(59, 130, 246, 0.12)));
+}
+
+.qi-tool-chip.is-error {
+  border-color: rgba(244, 63, 94, 0.45);
+  color: var(--down, var(--qi-danger, #dc2626));
+}
+
+.qi-tool-dot {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--up, var(--qi-ok, #059669));
+}
+
+.qi-tool-chip.is-running .qi-tool-dot {
+  width: 8px;
+  height: 8px;
+  background: var(--accent, var(--qi-accent, #3b82f6));
+  animation: qi-pulse 1.1s ease-in-out infinite;
+}
+
+.qi-tool-chip.is-error .qi-tool-dot {
+  color: var(--down, var(--qi-danger, #dc2626));
+}
+
+@keyframes qi-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+.qi-tool-label {
+  white-space: nowrap;
+}
+
+.qi-tool-target {
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--bg, var(--qi-bg, #f4f6fb));
+  color: var(--accent, var(--qi-accent, #2563eb));
+  font-family: var(--mono, var(--qi-font-mono, monospace));
+  font-size: 10.5px;
+  font-weight: 700;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qi-tool-detail {
+  border-radius: 8px;
+  border: 1px solid var(--border, var(--qi-line, #dbe3f0));
+  background: var(--bg-card, var(--qi-surface, #ffffff));
+  padding: 7px 9px;
+  font-size: 11px;
+}
+
+.qi-tool-detail-head {
+  font-weight: 600;
+  color: var(--muted, var(--qi-muted, #64748b));
+  margin-bottom: 4px;
+}
+
+.qi-tool-detail-pre {
+  margin: 0;
+  font-family: var(--mono, var(--qi-font-mono, monospace));
+  font-size: 11px;
+  color: var(--text, var(--qi-ink, #0f172a));
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 120px;
+  overflow: auto;
+}
+
+.qi-agent-answer {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text, var(--qi-ink, #0f172a));
+  word-break: break-word;
+}
+
+.qi-agent-answer > *:first-child { margin-top: 0; }
+.qi-agent-answer > *:last-child { margin-bottom: 0; }
+.qi-agent-answer p { margin: 0 0 8px; }
+.qi-agent-answer p:last-child { margin-bottom: 0; }
+.qi-agent-answer h1,
+.qi-agent-answer h2,
+.qi-agent-answer h3,
+.qi-agent-answer h4 {
+  font-size: 14.5px;
+  font-weight: 700;
+  margin: 12px 0 6px;
+  color: var(--text, var(--qi-ink, #0f172a));
+}
+.qi-agent-answer ul,
+.qi-agent-answer ol { margin: 4px 0 8px; padding-left: 20px; }
+.qi-agent-answer li { margin: 3px 0; }
+.qi-agent-answer blockquote {
+  margin: 8px 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--accent, var(--qi-accent, #3b82f6));
+  background: var(--bg, var(--qi-bg, #f4f6fb));
+  border-radius: 0 6px 6px 0;
+  color: var(--muted, var(--qi-ink-soft, #475569));
+}
+.qi-agent-answer hr {
+  border: none;
+  border-top: 1px solid var(--border, var(--qi-line, #dbe3f0));
+  margin: 10px 0;
+}
+.qi-agent-answer code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg, var(--qi-hover, #f3f4f6));
+  font-family: var(--mono, var(--qi-font-mono, monospace));
+  font-size: 12px;
+}
+.qi-agent-answer .rqc-pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg, var(--qi-bg, #f4f6fb));
+  border: 1px solid var(--border, var(--qi-line, #dbe3f0));
+  overflow-x: auto;
+}
+.qi-agent-answer .rqc-pre code {
+  padding: 0;
+  background: transparent;
+}
+.qi-agent-answer .rqc-tbl-wrap {
+  margin: 8px 0;
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid var(--border, var(--qi-line, #dbe3f0));
+}
+.qi-agent-answer .rqc-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin: 0;
+}
+.qi-agent-answer .rqc-tbl th,
+.qi-agent-answer .rqc-tbl td {
+  padding: 6px 9px;
+  border-bottom: 1px solid var(--border, var(--qi-line, #dbe3f0));
+  text-align: left;
+  white-space: nowrap;
+}
+.qi-agent-answer .rqc-tbl tr:last-child td {
+  border-bottom: none;
+}
+.qi-agent-answer .rqc-tbl th {
+  background: var(--bg, var(--qi-hover, #f3f4f6));
+  font-weight: 600;
+  color: var(--muted, var(--qi-ink-soft, #475569));
+}
+.qi-agent-answer.is-streaming::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 13px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background: var(--accent, var(--qi-accent, #3b82f6));
+  animation: qi-pulse 0.85s ease-in-out infinite;
+}

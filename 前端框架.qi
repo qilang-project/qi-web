@@ -1,0 +1,132 @@
+// Qi Web - 前端框架（QiUI 双模客户端运行时挂载与页面外壳）
+//
+// 提供零 Node 依赖、单二进制内嵌的 QiUI 前端微框架：
+//   - 细粒度 Signals + Proxy Store 响应式内核
+//   - HTML 声明式指令（q-scope / q-text / q-show / q-if / q-for / q-model / :attr / @event / q-component）
+//   - 无构建 Tagged Template 组件（qi.html / qi.svg / qi.each / qi.component / qi.render）
+//   - qi-web / qi-harness / qi-graph 原生协议层（qi.api / qi.live / qi.liveSSE / qi.ai.stream / qi.ai.workflow）
+//   - 轻量路由与 UI 原语（qi.createRouter / qi.toast / qi.confirm / qi.createModal）
+
+包 Web;
+
+// 内联 <script> 标签（单 HTML 响应即可完整运行，不发二次请求）
+公开 函数 前端框架脚本() : 字符串 {
+    返回 "<script>" + 前端框架脚本源() + "</script>\n";
+}
+
+// 配合 启用前端框架() 使用的可缓存外链标签
+公开 函数 前端框架外链标签() : 字符串 {
+    返回 "<script src=\"/_qi/qiui-app.js\"></script>\n";
+}
+
+// 配合 启用前端框架() 使用的样式外链标签
+公开 函数 前端样式外链标签() : 字符串 {
+    返回 "<link rel=\"stylesheet\" href=\"/_qi/qiui.css\">\n";
+}
+
+函数 前端资产缓存头() : 字符串 {
+    如果 (热重载已开启() == 1) { 返回 "no-store, must-revalidate"; }
+    返回 "public, max-age=3600";
+}
+
+函数 响应_前端框架脚本(上下文值: 上下文) : 响应 {
+    变量 响: 响应 = 状态响应(200, "OK", "application/javascript; charset=utf-8", 前端框架脚本源());
+    返回 设置响应头(响, "Cache-Control", 前端资产缓存头());
+}
+
+函数 响应_前端样式表(上下文值: 上下文) : 响应 {
+    变量 响: 响应 = 状态响应(200, "OK", "text/css; charset=utf-8", 样式源());
+    返回 设置响应头(响, "Cache-Control", 前端资产缓存头());
+}
+
+函数 响应_实时核心脚本(上下文值: 上下文) : 响应 {
+    变量 响: 响应 = 状态响应(200, "OK", "application/javascript; charset=utf-8", 运行时脚本源());
+    返回 设置响应头(响, "Cache-Control", 前端资产缓存头());
+}
+
+函数 响应_实时JSON脚本(上下文值: 上下文) : 响应 {
+    变量 响: 响应 = 状态响应(200, "OK", "application/javascript; charset=utf-8", JSON运行时脚本源());
+    返回 设置响应头(响, "Cache-Control", 前端资产缓存头());
+}
+
+// 在应用上挂载 /_qi/* 内嵌前端资产路由（直接从编译期常量响应，无需磁盘文件，兼容单二进制部署）
+公开 函数 启用前端框架(应用值: 应用) : 应用 {
+    变量 结: 应用 = 获取(应用值, "/_qi/qiui-app.js", 响应_前端框架脚本);
+    结 = 获取(结, "/_qi/qiui.css", 响应_前端样式表);
+    结 = 获取(结, "/_qi/qiui-core.js", 响应_实时核心脚本);
+    结 = 获取(结, "/_qi/qiui-json.js", 响应_实时JSON脚本);
+    返回 结;
+}
+
+// 一行托管单页前端目录（QiUI SPA 标配）：
+//   自动挂载 /_qi/* 内嵌框架资产 + /static 静态目录（支持相对路径与 ETag）
+//   + 首页 / 与 History 前端路由回退到 <目录>/index.html（自动带 Cache-Control: no-cache），
+//   业务代码不再需要手写 处理器_首页 或逐条注册 SPA 回退路由。
+公开 函数 托管单页应用(应用值: 应用, 目录: 字符串, 忽略前缀: 字符串) : 应用 {
+    变量 绝对目录: 字符串 = 规范化静态目录(目录);
+    变量 入口文件: 字符串 = 绝对目录 + "/index.html";
+    变量 入口处理: 函数(上下文): 响应 = 闭包(上下文值: 上下文): 响应 {
+        变量 响: 响应 = 发送文件(入口文件);
+        返回 设置响应头(响, "Cache-Control", "no-cache");
+    };
+    变量 结: 应用 = 启用前端框架(应用值);
+    结 = 静态目录(结, "/static", 绝对目录);
+    结 = 首页(结, 入口处理);
+    结 = 单页回退(结, 忽略前缀, 入口处理);
+    返回 结;
+}
+
+// 托管前端目录 便捷版（默认放行 /api,/metrics,/stats，不拦截后端接口）
+公开 函数 托管前端目录(应用值: 应用, 目录: 字符串) : 应用 {
+    返回 托管单页应用(应用值, 目录, "/api,/metrics,/stats");
+}
+
+// Tailwind CSS v4 浏览器零构建运行时 + --qi-* 设计令牌自动桥接到 @theme
+// 引入后可直接用 bg-accent / bg-surface / bg-canvas / text-ink / text-danger / text-ok / rounded-qi
+// 及全部 Tailwind v4 工具类无冲突覆写 qiui.css（qiui.css 已分层放入 @layer base / @layer components）
+公开 函数 Tailwind主题标签(自定义主题: 字符串) : 字符串 {
+    返回 "<script src=\"https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4\"></script>\n"
+        + "<style type=\"text/tailwindcss\">\n"
+        + "@theme {\n"
+        + "  --color-accent: var(--qi-accent);\n"
+        + "  --color-accent-hover: var(--qi-accent-hover);\n"
+        + "  --color-accent-soft: var(--qi-accent-soft);\n"
+        + "  --color-canvas: var(--qi-bg);\n"
+        + "  --color-surface: var(--qi-surface);\n"
+        + "  --color-ink: var(--qi-ink);\n"
+        + "  --color-muted: var(--qi-muted);\n"
+        + "  --color-line: var(--qi-line);\n"
+        + "  --color-danger: var(--qi-danger);\n"
+        + "  --color-ok: var(--qi-ok);\n"
+        + "  --radius-qi: var(--qi-radius);\n"
+        + "  --radius-qi-sm: var(--qi-radius-sm);\n"
+        + "  " + 自定义主题 + "\n"
+        + "}\n"
+        + "</style>\n";
+}
+
+公开 函数 Tailwind标签() : 字符串 {
+    返回 Tailwind主题标签("");
+}
+
+// 快速生成单文件 QiUI 应用页响应（内联 qiui.css 与 qiui-app.js，零外部依赖）
+公开 函数 前端应用页(标题: 字符串, 头部扩展: 字符串, 主体: 字符串, 脚本代码: 字符串) : 响应 {
+    变量 脚: 字符串 = 如果 脚本代码 != "" { "<script>\n" + 脚本代码 + "\n</script>\n" } 否则 { "" };
+    变量 页: 字符串 = "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
+        + "<meta charset=\"UTF-8\">\n"
+        + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
+        + "<title>" + 标题 + "</title>\n"
+        + 样式标签()
+        + 头部扩展 + "\n"
+        + "</head>\n<body>\n"
+        + 主体 + "\n"
+        + 前端框架脚本()
+        + 脚
+        + "</body>\n</html>";
+    返回 HTML(页);
+}
+
+// 快速生成集成 Tailwind CSS v4 + QiUI 双模框架与 Web Components 的单文件应用页
+公开 函数 前端应用页带Tailwind(标题: 字符串, 主题扩展: 字符串, 主体: 字符串, 脚本代码: 字符串) : 响应 {
+    返回 前端应用页(标题, Tailwind主题标签(主题扩展), 主体, 脚本代码);
+}

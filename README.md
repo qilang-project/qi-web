@@ -21,7 +21,7 @@ Web = "https://github.com/qilang-project/qi-web"
 
 - **基础 HTTP**：`请求.qi` · `上下文.qi` · `配置.qi` · `响应.qi` · `路由.qi` · `匹配器.qi` · `服务器.qi`
 - **常用工程组件**：`中间件.qi` · `静态文件.qi` · `会话.qi` · `认证.qi` · `上传.qi` · `表单.qi` · `控制器.qi`
-- **实时与 RPC**：`事件流.qi`（SSE） · `实时页面.qi`（LiveView 式实时 UI） · `RPC.qi`（Connect 协议 JSON 一元调用）
+- **实时与前端框架**：`事件流.qi`（SSE） · `实时页面.qi`（LiveView 实时 UI） · `实时JSON.qi`（RFC 6902 Patch） · **`前端框架.qi`（QiUI 零 Node 双模前端微框架，Signals + `q-*` 指令 + `Qi.html`/`Qi.svg` + `Qi.api`/`Qi.live`/`Qi.ai`）** · `RPC.qi`
 
 公开 API 同时支持链式接收器方法与自由函数（`应用值.获取("/", 处理)` 与 `获取(应用值, "/", 处理)` 等价，推荐链式写法）：
 

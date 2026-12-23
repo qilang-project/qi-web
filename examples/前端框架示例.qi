@@ -1,0 +1,53 @@
+// QiUI 双模前端框架最小可运行示例（单二进制零 Node 依赖）
+// 运行：qi run examples/前端框架示例.qi
+包 主程序;
+
+导入 标准库.输入输出 作为 IO;
+导入 Web::{应用, 上下文, 响应, 创建应用, 配置, 启用前端框架, 前端应用页, JSON, 请求主体, 运行应用};
+
+函数 处理器_首页(上下文值: 上下文) : 响应 {
+    返回 前端应用页(
+        "QiUI 双模示例",
+        "",
+        `<main class="qi-card" q-scope="todoApp" q-cloak>
+  <h1>QiUI 双模任务面板</h1>
+  <p class="qi-muted">声明式 HTML 指令（q-model / q-for）与无构建模板组件（qi.component）共享同一个响应式内核。</p>
+  <form class="qi-row" @submit.prevent="add()">
+    <input q-model="draft" placeholder="输入待办事项后回车">
+    <button type="submit">添加</button>
+  </form>
+  <div class="qi-stack" style="margin-top:12px">
+    <template q-for="item in items" q-key="item.id">
+      <div class="qi-item qi-between">
+        <span q-text="item.title"></span>
+        <button class="ghost" @click="remove(item.id)">完成</button>
+      </div>
+    </template>
+  </div>
+  <div style="margin-top:12px" q-component="summary-bar" :total="items.length"></div>
+</main>`,
+        "Qi.component('summary-bar', (props) => Qi.html`<div class=\"qi-muted\">当前待办总数：<strong class=\"qi-num\">${() => props.total}</strong></div>`);\n"
+        + "Qi.scope('todoApp', () => ({\n"
+        + "  draft: '',\n"
+        + "  items: [{ id: 1, title: '体验 qi-web 零 Node 单文件前端框架' }],\n"
+        + "  add() {\n"
+        + "    const t = this.draft.trim();\n"
+        + "    if (!t) return;\n"
+        + "    this.items.push({ id: Date.now(), title: t });\n"
+        + "    this.draft = '';\n"
+        + "    Qi.toast('已添加待办', 'ok');\n"
+        + "  },\n"
+        + "  remove(id) { this.items = this.items.filter((x) => x.id !== id); }\n"
+        + "}));"
+    );
+}
+
+函数 入口() {
+    变量 端口: 整数 = 43931;
+    IO.打印行("QiUI 示例服务已启动：http://127.0.0.1:" + 整数转字符串(端口));
+    变量 应用值: 应用 = 创建应用()
+        .配置("127.0.0.1", 端口)
+        .启用前端框架()
+        .获取("/", 处理器_首页);
+    运行应用(应用值);
+}

@@ -50,6 +50,24 @@ function inl(t: string): string {
   return x;
 }
 
+function isTableRow(ln: string): boolean {
+  const t = ln.trim();
+  return t.length >= 3 && t.indexOf('|') >= 0 && /^\|?.+\|.+\|?$/.test(t);
+}
+
+function isTableSep(ln: string): boolean {
+  const t = ln.trim();
+  if (!t || t.indexOf('-') < 0 || t.indexOf('|') < 0) return false;
+  return /^\|?(\s*:?-{2,}:?\s*\|)+\s*:?-{2,}:?\s*\|?$/.test(t);
+}
+
+function splitTableCells(ln: string): string[] {
+  let t = ln.trim();
+  if (t.startsWith('|')) t = t.slice(1);
+  if (t.endsWith('|')) t = t.slice(0, -1);
+  return t.split('|').map((c) => c.trim());
+}
+
 function md(src: string): string {
   let out = '';
   let inUl = false;
@@ -59,7 +77,33 @@ function md(src: string): string {
     if (inOl) { out += '</ol>'; inOl = false; }
   };
   const lines = src.split('\n');
-  for (const ln of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    if (/^\s*([-*_])\1{2,}\s*$/.test(ln)) {
+      close();
+      out += '<hr>';
+      continue;
+    }
+    if (i + 1 < lines.length && isTableRow(ln) && isTableSep(lines[i + 1])) {
+      close();
+      const headers = splitTableCells(ln);
+      out += '<div class="rqc-tbl-wrap"><table class="rqc-tbl"><thead><tr>';
+      headers.forEach((h) => { out += '<th>' + inl(h) + '</th>'; });
+      out += '</tr></thead><tbody>';
+      i += 2;
+      while (i < lines.length && isTableRow(lines[i]) && !isTableSep(lines[i])) {
+        const cells = splitTableCells(lines[i]);
+        out += '<tr>';
+        for (let c = 0; c < Math.max(headers.length, cells.length); c++) {
+          out += '<td>' + inl(cells[c] || '') + '</td>';
+        }
+        out += '</tr>';
+        i++;
+      }
+      out += '</tbody></table></div>';
+      i--;
+      continue;
+    }
     const hm = ln.match(/^(#{1,4})\s+(.*)$/);
     if (hm) { close(); out += '<h' + hm[1].length + '>' + inl(hm[2]) + '</h' + hm[1].length + '>'; continue; }
     const um = ln.match(/^\s*[-*]\s+(.*)$/);
