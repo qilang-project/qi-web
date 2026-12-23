@@ -1,44 +1,29 @@
-# Qi Web
+# qi-web
 
-Qi Web 是一个用 **奇语（Qi）**编写的 Web 框架。性能上实测 **~122k RPS**（比 Express 快 5.5×，比 Node.js 快 ~25%），热路径用 Rust 加速。方向很明确：
+奇语（Qi）原生的全功能 **Web 应用框架**。核心设计对标 Axum / Gin（清晰路由与中间件洋葱链），上层开发体验贴近 FastAPI / Express，并内置 SSE、WebSocket、LiveView 实时页面与多协议服务（HTTP/1.1、HTTPS、HTTP/2、异步模式）。
 
-- **核心像 Axum / Gin**
-- **使用体验尽量像 FastAPI / Express**
-- **控制器只是上层扩展，不是内核**
+> AI 编程辅助：本项目附带 [`SKILL.md`](SKILL.md)，也可通过 `qilang-project/qi` 插件市场直接安装。
 
-> 📘 AI 辅助：本项目带 [`SKILL.md`](SKILL.md)，可作为 agent skill 安装，让 AI 助手准确生成 qi-web 代码。
+## 安装与引入
 
-现在公开的重心就是这几个词：
+在 `qi.toml` 中添加依赖：
 
-- `路由`
-- `handler`
-- `request / response`
-- `middleware`
-- `session`
-- `auth`
+```toml
+[依赖]
+Web = "https://github.com/qilang-project/qi-web"
+```
 
-## 当前核心
+或使用包管理器：`qi 包 添加 Web`。
 
-现在稳定的核心接口集中在 `Web` 根包，实际实现已经拆到：
+## 核心能力与模块
 
-- `请求.qi`
-- `上下文.qi`
-- `配置.qi`
-- `响应.qi`
-- `路由.qi`
-- `匹配器.qi`
-- `服务器.qi`
-- `中间件.qi`
-- `静态文件.qi`
-- `会话.qi`
-- `认证.qi`
-- `控制器.qi`
-- `事件流.qi`（SSE 服务器推送）
-- `实时页面.qi`（LiveView 式实时 UI）
-- `RPC.qi`（Connect 协议 JSON 一元调用）
+核心能力围绕 **路由 · 请求/响应 · 中间件 · 会话/认证 · 静态资源 · 实时通信** 组织，全部从 `Web` 根包导出：
 
-公开 API 主要是（`应用` / `路由组` / `上下文` / `响应` 上的每个函数都有**同名接收器方法**，
-`应用值 = 获取(应用值, "/", 处理)` 与 `应用值.获取("/", 处理)` 完全等价，推荐链式写法，见下「推荐写法」）：
+- **基础 HTTP**：`请求.qi` · `上下文.qi` · `配置.qi` · `响应.qi` · `路由.qi` · `匹配器.qi` · `服务器.qi`
+- **常用工程组件**：`中间件.qi` · `静态文件.qi` · `会话.qi` · `认证.qi` · `上传.qi` · `表单.qi` · `控制器.qi`
+- **实时与 RPC**：`事件流.qi`（SSE） · `实时页面.qi`（LiveView 式实时 UI） · `RPC.qi`（Connect 协议 JSON 一元调用）
+
+公开 API 同时支持链式接收器方法与自由函数（`应用值.获取("/", 处理)` 与 `获取(应用值, "/", 处理)` 等价，推荐链式写法）：
 
 - `创建应用()`
 - `配置(应用值, 主机, 端口)`
