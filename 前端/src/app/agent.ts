@@ -475,6 +475,8 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
 
   const handleEvent = (evName: string, rawData: string) => {
     if (evName === 'done' || rawData === '[DONE]') {
+      // Ignore trailing done frames after an error already terminated this turn.
+      if (!streaming.peek()) return true;
       acc.finish();
       syncSignals(true);
       return true;
@@ -496,6 +498,7 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
 
     if (type === 'pong') return false;
     if (type === 'done') {
+      if (!streaming.peek()) return true;
       acc.finish();
       syncSignals(true);
       return true;
