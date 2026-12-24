@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  server:
+    name: 服务端 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: qilang-project/qi/.github/actions/setup-qi@main
+        with:
+          version: latest
+
+      # 测试包和 Web 自己都从源码解析
+      - name: 准备工作区
+        run: |
+          git clone --depth 1 https://github.com/qilang-project/qi-test.git ../qi-test
+          printf '[覆盖]\nWeb = "./%s"\n测试 = "./qi-test"\n' "$(basename "$PWD")" > ../qi工作区.toml
+
+      - name: 单元测试
+        run: qi test 测试
+
+      - name: 连接处理（真起服务器）
+        run: python3 测试/连接服务/断言.py
+
+  frontend:
+    name: 前端
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: 前端
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run
