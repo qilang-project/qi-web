@@ -6,6 +6,8 @@
 //   - {"type":"tool_start","name":"...","args":{...}}      工具调用开始（自动识别 [TOOL name {json}]）
 //   - {"type":"tool_end","name":"...","ok":true,"summary":"..."} 工具调用完成
 //   - {"type":"delta","t":"..."}                           增量正文片段
+//                                                        （qi-harness 打开 配置流事件带工具输出 后另有 "output"）
+//   - {"type":"usage","prompt":n,"completion":n,"total":n} 整次运行的令牌用量（qi-harness 流式运行带事件 / 流式运行转JSON帧）
 //   - {"type":"error","error":"..."}                       错误通知
 //   - {"type":"done"}                                      单轮生成结束
 //

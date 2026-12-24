@@ -6,6 +6,7 @@
  *   模板组件轨 ：html / svg / each / unsafeHtml / render / component / mountComponent / onMount
  *   HTML指令轨 ：scope / mount（自动挂载 [q-scope]：q-text / q-html / q-show / q-if / q-for / q-model / :attr / @event / q-link / q-component）
  *   协议原生层 ：api / createApi / ApiError / live / liveSSE / ai (stream / workflow / rich / patch)
+ *   偏好与版本 ：prefs（显示币种 / 涨跌配色）/ enableVersionCheck
  *   路由与 UI  ：createRouter / toast / confirm / createModal
  */
 import {
@@ -28,6 +29,8 @@ import { ai, api, ApiError, createApi, live, liveSSE } from './app/protocol';
 import { createRouter } from './app/router';
 import { compressImage, confirm, createModal, injectAppStyle, toast } from './app/ui';
 import { initTheme, theme } from './app/theme';
+import { prefs } from './app/prefs';
+import { autoStartVersionCheck, enableVersionCheck } from './app/version-check';
 import { autoStartLiveReload, enableLiveReload } from './app/live-reload';
 import { qiRich } from './rich';
 
@@ -74,7 +77,9 @@ export const Qi = {
   // 路由、主题与热重载
   createRouter,
   theme,
+  prefs,
   enableLiveReload,
+  enableVersionCheck,
   toast,
   confirm,
   createModal,
@@ -100,6 +105,7 @@ function boot(): void {
   injectAppStyle();
   registerBuiltinComponents();
   autoStartLiveReload();
+  autoStartVersionCheck();
 
   const autoMount = () => {
     if (document.documentElement.hasAttribute('data-qi-manual')) return;

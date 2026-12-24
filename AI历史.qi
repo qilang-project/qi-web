@@ -5,6 +5,11 @@
 //   保存AI历史(库, 用户ID, 类别, 标签, 标题, 提问, 回复, 模型名)
 //   列AI历史JSON(库, 用户ID, 类别, 上限)
 //   删除AI历史(库, 用户ID, 记录ID)
+//
+// 需要查「这次回答是怎么来的」时，用会话记录代替 保存AI历史：
+//   变量 会话号 = 保存AI会话(库, 新建 AI会话 { ... });      // 失败的运行也保存，错误 写原因
+//   读AI会话JSON(库, 用户ID, 会话号);                      // 含全部消息：提问、工具参数、工具原始返回、回答
+// 列AI历史JSON 每行带 session_id 和 error（没有会话记录的旧数据是空串）。
 
 包 Web;
 
@@ -12,6 +17,22 @@
 导入 标准库.JSON 作为 J;
 导入 标准库.字符串;
 导入 标准库.时间;
+导入 标准库.随机;
+导入 标准库.输入输出 作为 输出;
+
+/// 一次 AI 运行的完整记录。错误 非空表示这次运行失败，此时 回复 可以是空串或已收到的部分。
+公开 类型 AI会话 {
+    用户ID: 整数,
+    类别: 字符串,        // 空串按 "chat"
+    标签: 字符串,        // 关联对象，如股票代码
+    标题: 字符串,        // 空串用提问
+    提问: 字符串,
+    回复: 字符串,
+    模型名: 字符串,
+    消息JSON: 字符串,    // 本轮消息数组，见 截取本轮消息
+    耗时毫秒: 整数,
+    错误: 字符串,
+}
 
 公开 函数 初始化AI历史表(库: 整数) : 整数 {
     如果 (库 <= 0) { 返回 0; }
@@ -27,60 +48,122 @@
         created_at INTEGER NOT NULL
     )`);
     数据库.执行(库, `CREATE INDEX IF NOT EXISTS idx_ai_history_user_time ON ai_history(user_id, created_at DESC)`);
+    数据库.执行(库, `CREATE TABLE IF NOT EXISTS ai_sessions (
+        session_id TEXT PRIMARY KEY,
+        history_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        messages TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        error TEXT NOT NULL DEFAULT ''
+    )`);
+    // 应用自己先建过这张表、没有 error 列时补上
+    如果 (字符串::包含(数据库.查询参数(库, "SELECT name FROM pragma_table_info('ai_sessions')", "[]"), "\"error\"") == 0) {
+        数据库.执行(库, "ALTER TABLE ai_sessions ADD COLUMN error TEXT NOT NULL DEFAULT ''");
+    }
+    数据库.执行(库, "CREATE INDEX IF NOT EXISTS idx_ai_sessions_history ON ai_sessions(history_id)");
     返回 1;
 }
 
-公开 函数 保存AI历史(库: 整数, 用户ID: 整数, 类别: 字符串, 关联标签: 字符串, 标题: 字符串, 提问: 字符串, 回复: 字符串, 模型名: 字符串) : 整数 {
-    如果 (库 <= 0 或 用户ID <= 0 或 字符串::字节长度(字符串::去空白(回复)) == 0) { 返回 0; }
+函数 插入AI历史(库: 整数, 用户ID: 整数, 类别: 字符串, 标签: 字符串, 标题: 字符串, 提问: 字符串, 回复: 字符串, 模型名: 字符串) : 整数 {
     变量 实类: 字符串 = 如果 字符串::字节长度(类别) > 0 { 类别 } 否则 { "chat" };
     变量 实题: 字符串 = 字符串::去空白(标题);
-    如果 (字符串::字节长度(实题) == 0) {
-        实题 = 字符串::去空白(提问);
+    如果 (字符串::字节长度(实题) == 0) { 实题 = 字符串::去空白(提问); }
+    变量 参: 字符串 = 数据库.参数().加整数(用户ID).加文本(实类).加文本(标签).加文本(实题)
+        .加文本(提问).加文本(回复).加文本(模型名).加整数(时间.当前毫秒()).文本();
+    匹配 (数据库.插入(库, "INSERT INTO ai_history (user_id, category, asset, title, prompt, reply, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", 参)) {
+        成(号) => { 返回 号; }
+        败(因) => { 输出.打印行("[qi-web] 保存 AI 历史失败: " + 因); }
     }
-    变量 参: 整数 = J.创建数组();
-    J.数组添加整数(参, 用户ID);
-    J.数组添加字符串(参, 实类);
-    J.数组添加字符串(参, 关联标签);
-    J.数组添加字符串(参, 实题);
-    J.数组添加字符串(参, 提问);
-    J.数组添加字符串(参, 回复);
-    J.数组添加字符串(参, 模型名);
-    J.数组添加整数(参, 时间.当前毫秒());
-    变量 参文: 字符串 = J.转字符串(参);
-    J.删除(参);
-    数据库.执行参数(库, "INSERT INTO ai_history (user_id, category, asset, title, prompt, reply, model, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", 参文);
-    返回 1;
+    返回 0;
+}
+
+// 保存一条历史，返回新记录 id；回复为空或写入失败返回 0
+公开 函数 保存AI历史(库: 整数, 用户ID: 整数, 类别: 字符串, 关联标签: 字符串, 标题: 字符串, 提问: 字符串, 回复: 字符串, 模型名: 字符串) : 整数 {
+    如果 (库 <= 0 或 用户ID <= 0 或 字符串::字节长度(字符串::去空白(回复)) == 0) { 返回 0; }
+    返回 插入AI历史(库, 用户ID, 类别, 关联标签, 标题, 提问, 回复, 模型名);
+}
+
+// 从完整消息数组中截取本轮：最后一条用户消息及其后的全部消息，去掉系统提示。
+// 配合 qi-harness：截取本轮消息(大模型.历史JSON(代理值.会话句柄))，须在 关闭代理 之前取。
+公开 函数 截取本轮消息(消息JSON: 字符串) : 字符串 {
+    变量 全组: 整数 = J.解码(消息JSON);
+    如果 (全组 <= 0) { 返回 "[]"; }
+    变量 总数: 整数 = J.数组长度(全组);
+    变量 起: 整数 = 0;
+    变量 i: 整数 = 总数 - 1;
+    当 (i >= 0) {
+        变量 息: 整数 = J.数组获取对象(全组, i);
+        变量 是用户: 整数 = 字符串::等于(J.获取字符串(息, "role"), "user");
+        J.删除(息);
+        如果 (是用户 == 1) { 起 = i; 跳出; }
+        i = i - 1;
+    }
+    变量 本轮: 整数 = J.创建数组();
+    i = 起;
+    当 (i < 总数) {
+        变量 息: 整数 = J.数组获取对象(全组, i);
+        如果 (字符串::等于(J.获取字符串(息, "role"), "system") == 0) { J.数组添加对象(本轮, 息); }
+        J.删除(息);
+        i = i + 1;
+    }
+    变量 文: 字符串 = J.转字符串(本轮);
+    J.删除(本轮);
+    J.删除(全组);
+    返回 文;
+}
+
+// 保存一次运行（成功或失败）和它的完整过程，返回会话 ID；写入失败返回空串
+公开 函数 保存AI会话(库: 整数, 会话值: AI会话) : 字符串 {
+    如果 (库 <= 0 或 会话值.用户ID <= 0) { 返回 ""; }
+    变量 错误文: 字符串 = 会话值.错误;
+    如果 (字符串::字节长度(错误文) == 0 且 字符串::字节长度(字符串::去空白(会话值.回复)) == 0) {
+        错误文 = "模型没有返回内容";
+    }
+    变量 历史号: 整数 = 插入AI历史(库, 会话值.用户ID, 会话值.类别, 会话值.标签, 会话值.标题, 会话值.提问, 会话值.回复, 会话值.模型名);
+    如果 (历史号 == 0) { 返回 ""; }
+    变量 会话号: 字符串 = "ai_" + 随机.UUID();
+    变量 参: 字符串 = 数据库.参数().加文本(会话号).加整数(历史号).加整数(会话值.用户ID)
+        .加整数(会话值.耗时毫秒).加文本(会话值.消息JSON).加整数(时间.当前毫秒()).加文本(错误文).文本();
+    匹配 (数据库.插入(库, "INSERT INTO ai_sessions (session_id, history_id, user_id, duration_ms, messages, created_at, error) VALUES (?, ?, ?, ?, ?, ?, ?)", 参)) {
+        成(号) => { 返回 会话号; }
+        败(因) => { 输出.打印行("[qi-web] 保存 AI 会话过程失败: " + 因); }
+    }
+    返回 "";
+}
+
+// 单个会话的完整过程；只能取自己的，找不到返回空串
+公开 函数 读AI会话JSON(库: 整数, 用户ID: 整数, 会话号: 字符串) : 字符串 {
+    如果 (库 <= 0 或 用户ID <= 0) { 返回 ""; }
+    变量 组: 整数 = J.解码(数据库.查询参数(库, "SELECT s.session_id, s.duration_ms, s.messages, s.error, h.category, h.asset, h.title, h.prompt, h.reply, h.model, h.created_at FROM ai_sessions s JOIN ai_history h ON h.id = s.history_id WHERE s.session_id = ? AND s.user_id = ?", 数据库.参数().加文本(会话号).加整数(用户ID).文本()));
+    如果 (组 <= 0) { 返回 ""; }
+    如果 (J.数组长度(组) == 0) { J.删除(组); 返回 ""; }
+    变量 行: 整数 = J.数组获取对象(组, 0);
+    变量 息组: 整数 = J.解码(J.获取字符串(行, "messages"));
+    如果 (息组 > 0) {
+        J.设置数组(行, "messages", 息组);
+        J.删除(息组);
+    }
+    变量 文: 字符串 = J.转字符串(行);
+    J.删除(行);
+    J.删除(组);
+    返回 文;
 }
 
 公开 函数 列AI历史JSON(库: 整数, 用户ID: 整数, 类别: 字符串, 上限: 整数) : 字符串 {
     如果 (库 <= 0 或 用户ID <= 0) { 返回 "[]"; }
     变量 限: 整数 = 如果 上限 > 0 且 上限 <= 200 { 上限 } 否则 { 60 };
     变量 净类: 字符串 = 字符串::去空白(类别);
-    变量 参: 整数 = J.创建数组();
-    J.数组添加整数(参, 用户ID);
-    变量 sql: 字符串 = "";
-    如果 (字符串::字节长度(净类) > 0) {
-        J.数组添加字符串(参, 净类);
-        J.数组添加整数(参, 限);
-        sql = "SELECT id, category, asset, title, prompt, reply, model, created_at FROM ai_history WHERE user_id = ? AND category = ? ORDER BY created_at DESC LIMIT ?";
-    } 否则 {
-        J.数组添加整数(参, 限);
-        sql = "SELECT id, category, asset, title, prompt, reply, model, created_at FROM ai_history WHERE user_id = ? ORDER BY created_at DESC LIMIT ?";
-    }
-    变量 参文: 字符串 = J.转字符串(参);
-    J.删除(参);
-    变量 文: 字符串 = 数据库.查询参数(库, sql, 参文);
+    变量 文: 字符串 = 数据库.查询参数(库, "SELECT h.id, h.category, h.asset, h.title, h.prompt, h.reply, h.model, h.created_at, COALESCE(s.session_id, '') AS session_id, COALESCE(s.error, '') AS error FROM ai_history h LEFT JOIN ai_sessions s ON s.history_id = h.id WHERE h.user_id = ? AND (? = '' OR h.category = ?) ORDER BY h.created_at DESC, h.id DESC LIMIT ?",
+        数据库.参数().加整数(用户ID).加文本(净类).加文本(净类).加整数(限).文本());
     如果 (字符串::字节长度(文) == 0) { 返回 "[]"; }
     返回 文;
 }
 
 公开 函数 删除AI历史(库: 整数, 用户ID: 整数, 记录ID: 整数) : 整数 {
     如果 (库 <= 0 或 用户ID <= 0 或 记录ID <= 0) { 返回 0; }
-    变量 参: 整数 = J.创建数组();
-    J.数组添加整数(参, 记录ID);
-    J.数组添加整数(参, 用户ID);
-    变量 参文: 字符串 = J.转字符串(参);
-    J.删除(参);
-    数据库.执行参数(库, "DELETE FROM ai_history WHERE id = ? AND user_id = ?", 参文);
+    变量 参: 字符串 = 数据库.参数().加整数(记录ID).加整数(用户ID).文本();
+    数据库.执行参数(库, "DELETE FROM ai_sessions WHERE history_id = ? AND user_id = ?", 参);
+    数据库.执行参数(库, "DELETE FROM ai_history WHERE id = ? AND user_id = ?", 参);
     返回 1;
 }
