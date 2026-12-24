@@ -140,6 +140,10 @@ export function createApi(config: ApiClientOptions = {}): ApiClient {
         if (unauthHandler) unauthHandler(err);
         try { window.dispatchEvent(new CustomEvent('qi:unauthorized', { detail: err })); } catch { /* ignore */ }
       }
+      // 同源接口不存在：可能是网页比服务器新，交给版本检查判断
+      if (res.status === 404 && url.indexOf('http') !== 0) {
+        try { window.dispatchEvent(new CustomEvent('qi:api-missing', { detail: err })); } catch { /* ignore */ }
+      }
       if (!opts.silent && errorHandler) errorHandler(err);
       throw err;
     }

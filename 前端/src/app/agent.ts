@@ -24,6 +24,14 @@ export interface AgentToolCall {
   argsText: string;
   status: ToolStatus;
   summary?: string;
+  /** 工具完整返回；服务端打开 配置流事件带工具输出 才有 */
+  output?: unknown;
+}
+
+export interface AgentUsage {
+  prompt: number;
+  completion: number;
+  total: number;
 }
 
 export type AgentStep =
@@ -56,6 +64,7 @@ export interface AgentChatStreamOptions {
   model?: string;
   toolLabels?: ToolLabelMap;
   autoStart?: boolean;
+  onUsage?: (usage: AgentUsage) => void;
   onMeta?: (meta: Record<string, unknown>) => void;
   onTool?: (tool: AgentToolCall) => void;
   onUpdate?: (snap: AgentStreamSnapshot) => void;
@@ -72,6 +81,7 @@ export interface AgentChatStreamHandle {
   readonly streaming: ReadonlySignal<boolean>;
   readonly activeTool: ReadonlySignal<AgentToolCall | null>;
   readonly error: ReadonlySignal<string | null>;
+  readonly usage: ReadonlySignal<AgentUsage | null>;
   readonly connected: ReadonlySignal<boolean>;
   send(message: string, extra?: Record<string, unknown>): void;
   abort(): void;
@@ -304,12 +314,13 @@ export class AgentStreamAccumulator {
     return tc;
   }
 
-  endTool(name: string, ok = true, summary?: string): void {
+  endTool(name: string, ok = true, summary?: string, output?: unknown): void {
     for (let i = this.tools.length - 1; i >= 0; i--) {
       const t = this.tools[i];
       if (t.name === name && t.status === 'running') {
         t.status = ok ? 'done' : 'error';
         if (summary) t.summary = summary;
+        if (output !== undefined) t.output = output;
         return;
       }
     }
@@ -439,6 +450,7 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
   const streaming = signal<boolean>(false);
   const activeTool = signal<AgentToolCall | null>(null);
   const error = signal<string | null>(null);
+  const usage = signal<AgentUsage | null>(null);
   const connected = signal<boolean>(false);
 
   const acc = new AgentStreamAccumulator(opts.toolLabels);
@@ -513,7 +525,7 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
       const name = String(parsed.name || '');
       const ok = parsed.ok !== false;
       const summary = typeof parsed.summary === 'string' ? parsed.summary : undefined;
-      acc.endTool(name, ok, summary);
+      acc.endTool(name, ok, summary, parsed.output);
       syncSignals(false);
       return false;
     }
@@ -525,6 +537,19 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
       if (opts.onError) opts.onError(new Error(msg));
       return true;
     }
+
+    if (type === 'usage' && parsed) {
+      const u = {
+        prompt: Number(parsed.prompt || 0),
+        completion: Number(parsed.completion || 0),
+        total: Number(parsed.total || 0),
+      };
+      usage(u);
+      if (opts.onUsage) opts.onUsage(u);
+      return false;
+    }
+    // 不认识的事件不能当正文显示
+    if (parsed && typeof parsed.type === 'string' && type !== 'delta' && type !== 'message') return false;
 
     // delta / message
     const chunk = parsed && typeof parsed.t === 'string' ? parsed.t : rawData;
@@ -547,6 +572,7 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
     acc.reset();
     finished = false;
     error(null);
+    usage(null);
     streaming(true);
     syncSignals(false);
 
@@ -656,6 +682,7 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
     acc.reset();
     finished = false;
     error(null);
+    usage(null);
     streaming(true);
     syncSignals(false);
 
@@ -669,7 +696,7 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
         }
       });
     };
-    ['message', 'meta', 'thought', 'tool_start', 'tool_end', 'delta', 'error', 'done'].forEach(bind);
+    ['message', 'meta', 'thought', 'tool_start', 'tool_end', 'usage', 'delta', 'error', 'done'].forEach(bind);
     es.onerror = () => {
       if (streaming.peek()) {
         const err = new Error('SSE 连接中断');
@@ -722,6 +749,7 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
     if (detectedTransport === 'ws') {
       acc.reset();
       error(null);
+      usage(null);
       streaming(true);
       syncSignals(false);
       const frame = JSON.stringify(payload);
@@ -778,6 +806,7 @@ export function aiChatStream(opts: AgentChatStreamOptions): AgentChatStreamHandl
     streaming,
     activeTool,
     error,
+    usage,
     connected,
     send,
     abort,
@@ -897,13 +926,19 @@ export function createChatSession(opts: ChatSessionOptions): ChatSessionControll
         if (opts.onDone) opts.onDone(snap);
       },
       onError(err) {
-        ensureReply({
-          model: '提示',
-          rawText: '',
-          steps: [],
-          answer: err.message || '请求失败',
-          streaming: false,
-        });
+        const got = replyIdx >= 0 ? list[replyIdx] : null;
+        const reason = err.message || '请求失败';
+        // 已经收到的步骤和半截回答留着，后面注明中断原因
+        ensureReply(
+          got && (got.answer || (got.steps && got.steps.length))
+            ? {
+                rawText: got.text,
+                steps: got.steps,
+                answer: got.answer ? got.answer + '\n\n> 回答中断：' + reason : '请求失败：' + reason,
+                streaming: false,
+              }
+            : { model: '提示', rawText: '', steps: [], answer: reason, streaming: false },
+        );
         activeStream = null;
         setBusy(false);
         scrollDown();

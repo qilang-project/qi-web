@@ -110,6 +110,24 @@
   }
 }
 
+/* 涨跌色与成败色分开：<html data-updown="red_up"> 只交换涨跌，不影响 --qi-ok / --qi-danger */
+:root,
+[data-theme] {
+  --qi-rise: var(--qi-ok);
+  --qi-fall: var(--qi-danger);
+}
+[data-updown="red_up"],
+[data-updown="red_up"] [data-theme] {
+  --qi-rise: var(--qi-danger);
+  --qi-fall: var(--qi-ok);
+}
+.qi-rise {
+  color: var(--qi-rise);
+}
+.qi-fall {
+  color: var(--qi-fall);
+}
+
 /* ── 2. 基础元素（放入 @layer base，确保 Tailwind utilities 优先级高于默认元素样式）── */
 @layer base {
 * {
