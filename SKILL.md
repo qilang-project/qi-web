@@ -1,6 +1,6 @@
 ---
 name: qi-web
-description: Build HTTP servers, web applications and real-time UIs in the Qi (奇语) programming language using the qi-web framework — an Express/Fiber-style router with middleware, route groups, path params ({名} syntax), request/response helpers, redirects, binary-safe file sending and static directories (sendfile), chunked streaming, SSE, sessions/signed cookies, Bearer auth, and a Rust-accelerated hot path (~122k RPS). Also covers LiveView-style server-rendered real-time pages (实时块路由带请求, DOM morph patching, structured slot diff, data-click/data-submit/data-change/data-patch bindings, data-hook + data-ignore for third-party JS, 实时异步/实时定时 server-push via per-connection mailboxes, live components, streams, uploads, forms). Use when the user writes Qi web servers, REST APIs, or real-time pages, or asks about 路由, 中间件, handlers, 请求解析, 响应, 发送文件, 静态目录, 会话, 认证, 重定向, LiveView, or 实时页面 in Qi. Requires the qi-lang skill for base language syntax.
+description: Build HTTP servers, web applications and real-time UIs in the Qi (奇语) programming language using the qi-web framework — an Express/Fiber-style router with middleware, route groups, path params ({名} syntax), request/response helpers, redirects, binary-safe file sending and static directories (sendfile), chunked streaming, SSE, sessions/signed cookies, Bearer auth, and a Rust-accelerated hot path. Also covers LiveView-style server-rendered real-time pages (实时块路由带请求, DOM morph patching, structured slot diff, data-click/data-submit/data-change/data-patch bindings, data-hook + data-ignore for third-party JS, 实时异步/实时定时 server-push via per-connection mailboxes, live components, streams, uploads, forms). Use when the user writes Qi web servers, REST APIs, or real-time pages, or asks about 路由, 中间件, handlers, 请求解析, 响应, 发送文件, 静态目录, 会话, 认证, 重定向, LiveView, or 实时页面 in Qi. Requires the qi-lang skill for base language syntax.
 metadata:
   author: qilang
   version: "0.3"
@@ -8,7 +8,7 @@ metadata:
 
 # qi-web — Qi 语言 Web 框架
 
-用 Qi（奇语）写的 HTTP 框架，风格参考 Express / Go Fiber。热路径用 Rust 加速，实测 ~122k RPS（比 Express 快 5.5×）。
+用 Qi（奇语）写的 HTTP 框架，风格参考 Express / Go Fiber。热路径用 Rust 加速。
 
 > **先读 `qi-lang` 技能** 掌握基础语法（保留字地雷、`新建` 结构体字面量、FFI 约定等）。本技能只讲 qi-web 的 API。
 
@@ -56,7 +56,9 @@ metadata:
 同名方法按参数个数重载，跟自由函数一样：`实时块路由带请求` 9/10 参、`实时块路由带参数带消息带准入` 9/10 参、`实时语音路由` 5/6 参，多传一个尾参就是长版本。
 框架内部件（`处理请求` / `输出响应` / `处理连接` …）没有方法形式，冒烟测试里照旧写 `处理请求(应用值, 请求值)`。
 
-对外服务把主机配成 `0.0.0.0`：`运行应用` / `运行应用_异步` / `运行应用_TLS` 都尊重 `配置` 里的主机（同步版曾硬编码 127.0.0.1，已修）。⚠️ 例外：`运行应用_HTTP2` 仍硬编码 127.0.0.1，暂不能对外绑定。
+`运行应用` 里空闲的长连接不占线程，处理函数跑在普通线程上：可以直接查数据库、调大模型、睡眠、流式写、开 WebSocket，卡住的处理函数不会拖慢别的请求。（`运行应用_异步` 现在与它完全相同，只为兼容保留。需要带 `网络::服务连接` 的编译器，即 `2026.12.24-4` 之后的版本。）
+
+对外服务把主机配成 `0.0.0.0`：`运行应用` / `运行应用_TLS` 都尊重 `配置` 里的主机。⚠️ 例外：`运行应用_HTTP2` 仍硬编码 127.0.0.1，暂不能对外绑定。
 
 ## 路由
 
@@ -134,25 +136,11 @@ metadata:
 
 注册静态文件中间件。任意类型都能发（含二进制），带 MIME 推断 + `Cache-Control` + `Range`。
 
-⚠️ **目录必须是绝对路径**。给相对路径时「文件存在」那一关会过（它按进程 CWD 找），
-到 sendfile 才被拒（那层只认 `/` 或 `C:\` 开头），浏览器拿到
-`500 Internal Server Error: invalid sendfile path`，而文件明明就在那儿。
-
-```qi
-导入 标准库.操作系统 作为 系统;
-应用值 = 应用值.静态目录("/static", 系统.当前目录() + "/public");
-```
-
-URL 路径也一律 ASCII —— 中文文件名要经百分号编码往返，不值得。
-
-## chunked 流式（双向支持）
-
-- **请求侧**：自动识别 `Transfer-Encoding: chunked` 并去分块（如 Caddy h2→h1 转发场景），业务无感。
-- **响应侧**（字节精确，可发二进制）：`流开始(客户端句柄, 状态码, 状态文本, 内容类型)` → 多次 `流发送块(句柄, 字节句柄)` / `流发送文本块(句柄, 文本)` → 发 0 块结束。见 `examples/流式响应.qi`。
+相对路径按进程的当前目录算，启动时就转成绝对路径。文件名可以有中文、空格和加号。
 
 ## SSE 事件流（事件流.qi）
 
-在 chunked 流式之上的 Server-Sent Events；只支持同步 `运行应用`（依赖 `ctx.客户端句柄`）。
+在 chunked 流式之上的 Server-Sent Events（依赖 `ctx.客户端句柄`；HTTP/2 不支持）。
 
 ```qi
 上下文值.SSE开始()                          // 写 text/event-stream 头，返回 <0 失败
@@ -168,7 +156,7 @@ EventSource 断连会自动重连重放——一次性流发 `done` 之类结束
 
 ## 实时页面（实时页面.qi，LiveView 式）
 
-服务端状态 + WS 事件上行 + **结构化槽位 diff / DOM morph 局部 patch** 下行（焦点/光标/滚动天然保住）。必须同步 `运行应用`；路由路径用 ASCII。
+服务端状态 + WS 事件上行 + **结构化槽位 diff / DOM morph 局部 patch** 下行（焦点/光标/滚动天然保住）。HTTP/2 不支持。
 
 **默认一律优先用 `HTML { ... }` 结构化模板（返回 `HTML块`）配 `实时块路由_*`** —— 自动按上下文防 XSS 转义、支持结构化槽位 diff（改一个数字只发几十字节），**不要再手拼 `片段 = 片段 + "<div>..."` 字符串**。
 
@@ -242,7 +230,7 @@ EventSource 断连会自动重连重放——一次性流发 `done` 之类结束
 }
 ```
 
-**真实应用几乎都用 `实时块路由带请求`**（把结构化 diff + 准入 + URL 参数 + 服务端消息 + 自定义 `<head>` 合成一条；9 参省略 `头部函数`，10 参带 `头部函数`）。WS 路径是路由路径 + `/ws`。**路由路径必须 ASCII**（含中文会 panic）。
+**真实应用几乎都用 `实时块路由带请求`**（把结构化 diff + 准入 + URL 参数 + 服务端消息 + 自定义 `<head>` 合成一条；9 参省略 `头部函数`，10 参带 `头部函数`）。WS 路径是路由路径 + `/ws`。
 
 ### 客户端绑定速查
 
@@ -634,7 +622,5 @@ await Qi.prefs.save({ currency: 'CNY', color_scheme: 'red_up' });
 ## 已知边界
 
 - handler 必须返回 `响应`，不能返回裸字符串
-- **路由 path 不要含中文**（会 panic），用 ASCII 路径
 - 跨包导入用 destructure：`导入 Web::{创建应用, 文本, ...}`，逐个列出要用的符号；方法不用导入，导入了类型（`应用`/`上下文`/`响应`）就能点出来
 - 结构体字面量一律 `新建 类型{...}`（括号包裹写法已从语言删除，见 qi-lang 技能）
-- 静态目录必须给绝对路径（相对路径会在 sendfile 层 500），见上文「静态目录」
