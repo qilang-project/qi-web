@@ -926,13 +926,19 @@ export function createChatSession(opts: ChatSessionOptions): ChatSessionControll
         if (opts.onDone) opts.onDone(snap);
       },
       onError(err) {
-        ensureReply({
-          model: '提示',
-          rawText: '',
-          steps: [],
-          answer: err.message || '请求失败',
-          streaming: false,
-        });
+        const got = replyIdx >= 0 ? list[replyIdx] : null;
+        const reason = err.message || '请求失败';
+        // 已经收到的步骤和半截回答留着，后面注明中断原因
+        ensureReply(
+          got && (got.answer || (got.steps && got.steps.length))
+            ? {
+                rawText: got.text,
+                steps: got.steps,
+                answer: got.answer ? got.answer + '\n\n> 回答中断：' + reason : '请求失败：' + reason,
+                streaming: false,
+              }
+            : { model: '提示', rawText: '', steps: [], answer: reason, streaming: false },
+        );
         activeStream = null;
         setBusy(false);
         scrollDown();

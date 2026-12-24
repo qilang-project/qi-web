@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { convert, formatMoney, prefs } from '../src/app/prefs';
 import { enableVersionCheck, type VersionCheckHandle } from '../src/app/version-check';
-import { aiChatStream, type AgentStreamSnapshot } from '../src/app/agent';
+import { aiChatStream, createChatSession, type AgentStreamSnapshot, type ChatSessionMessage } from '../src/app/agent';
 import { ApiError, createApi } from '../src/app/protocol';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -86,6 +86,19 @@ describe('版本检查', () => {
 });
 
 describe('代理流新事件', () => {
+  it('中途出错保留半截回答并注明原因', async () => {
+    const frames = [{ type: 'delta', t: '前半' }, { type: 'error', error: 'rate limited' }]
+      .map((f) => 'event: ' + f.type + '\ndata: ' + JSON.stringify(f) + '\n\n').join('');
+    globalThis.fetch = vi.fn(async () => new Response(frames, { headers: { 'Content-Type': 'text/event-stream' } })) as typeof fetch;
+    const list: ChatSessionMessage[] = [];
+    const chat = createChatSession({ url: '/x', getMessages: () => list });
+    chat.send('问');
+    await vi.waitFor(() => expect(chat.isBusy()).toBe(false));
+    expect(list).toHaveLength(2);
+    expect(list[1].answer).toContain('前半');
+    expect(list[1].answer).toContain('rate limited');
+  });
+
   it('usage / output 有专门字段，未知事件不混进正文', async () => {
     const frames = [
       { type: 'tool_start', name: 'probe', args: {} },
