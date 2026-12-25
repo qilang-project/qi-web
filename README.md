@@ -836,6 +836,30 @@ curl -X POST http://127.0.0.1:7429/greet.GreeterService/SayHello \
 - `connect-protocol-version: 1` 请求头按规范忽略；`application/proto` 请求回 415。
 - 完整示例（含错误路径）见 `examples/rpc_问候.qi`。
 
+## 标准 gRPC（HTTP/2 + Protobuf）
+
+`gRPC.qi` 在同一进程里另开一个端口提供标准 gRPC，业务函数收发 JSON，框架按 `.proto` 编解码：
+
+```qi
+应用值 = 应用值.配置gRPC(43929, "协议/账户.proto")
+    .gRPC拦截(鉴权)
+    .gRPC方法("bank.Account/Balance", 查余额)        // 函数(请求JSON): 字符串
+    .gRPC流式方法("bank.Account/Watch", 看余额);     // 函数(请求JSON, 推送): 整数
+
+// 每个方法执行前先过这里，一元和流式都一样；元数据JSON 是请求头，键一律小写
+函数 鉴权(方法全名: 字符串, 请求JSON: 字符串, 元数据JSON: 字符串) : 字符串 {
+    变量 头: 整数 = J.解码(元数据JSON);
+    变量 凭证: 字符串 = J.获取字符串(头, "authorization");
+    J.删除(头);
+    如果 (令牌有效(凭证) == 0) { 返回 RPC错误("unauthenticated", "请先登录"); }
+    返回 请求JSON;   // 可以改写，例如写入验证过的用户 id
+}
+```
+
+- 一元方法 `返回 RPC错误(码, 消息)`、流式方法 `抛出 RPC错误(码, 消息)`，客户端都收到对应的 gRPC 状态码；抛出其他内容是 `INTERNAL`。
+- `gRPC拦截` 只管 gRPC 端口；`双协议` 注册的 HTTP 路由用普通中间件鉴权。
+- `配置gRPCTLS(证书, 私钥)` 启用 TLS；`关闭gRPC反射()` 关闭服务端反射。
+
 ## 数据库：查询 / 迁移 / 建表
 
 数据层分三层，都是纯 qi：
