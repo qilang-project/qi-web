@@ -1,0 +1,10 @@
+syntax = "proto3";
+package bank;
+
+service Account {
+  rpc Balance(Req) returns (Reply);
+  rpc Watch(Req) returns (stream Reply);
+}
+
+message Req { string user = 1; string mode = 2; }
+message Reply { string text = 1; }

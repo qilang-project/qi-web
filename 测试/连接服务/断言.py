@@ -120,6 +120,15 @@ def tests(server):
     check("相对路径的静态目录", r == (200, b"body{color:red}"), r)
     r = get("/static/a+b c.txt")
     check("静态文件名里的加号和空格", r == (200, b"plus"), r)
+    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+    c.request("GET", quote("/static/样式.css"))
+    first = c.getresponse()
+    first.read()
+    c.request("GET", quote("/static/样式.css"), headers={"If-None-Match": first.getheader("ETag") or "-"})
+    again = c.getresponse()
+    check("脚本与样式每次确认，没变回 304", (first.getheader("Cache-Control"), again.status, again.read()) == ("no-cache", 304, b""),
+          (first.getheader("Cache-Control"), again.status))
+    c.close()
     for path in (b"/static/../%E6%9C%8D%E5%8A%A1.qi", b"/static/%2e%2e/%E6%9C%8D%E5%8A%A1.qi", b"/static/..%2f%E6%9C%8D%E5%8A%A1.qi"):
         s = connect()
         s.sendall(b"GET " + path + b" HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
