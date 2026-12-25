@@ -965,11 +965,32 @@ API：
 
 如果你自己拿 `解析JSON主体(上下文值)` 的结果继续往下用，记得在用完后调用 `JSON.删除(...)`。
 
+## 指标（`/metrics`，开箱就有）
+
+应用已经自带 `/metrics`，**什么都不用写**。指标名按 OTel semconv（点换下划线），Prometheus 直接抓，
+OTel Collector 用 prometheus receiver 抓同一个口转 OTLP —— 一份输出喂两边。
+进程的内存 / CPU / 线程 / 协程那组也在里面。
+
+```bash
+./你的应用                                        # 启动时会打印带临时口令的 curl 命令
+QI_METRICS_TOKEN=$(openssl rand -hex 24) ./你的应用  # 固定口令，给 Prometheus 用
+QI_METRICS=off ./你的应用                          # 不要
+```
+
+**默认就有，但永远要口令。** `/metrics` 里是整张路由表加流量分布，公网裸挂等于
+把系统结构和健康状况一起交出去。没设 `QI_METRICS_TOKEN` 就现造一个临时口令，启动时
+连同 curl 命令一起打印（重启会换）；长期抓取请设固定口令。
+
+- 口令对，由框架直接回，**不经过应用的中间件**（登录墙、限流都挡不住抓取），也不占路由
+- 没带口令或口令不对，请求照常交给应用 —— 看到的跟没有这个端点时一样
+- 不要就设 `QI_METRICS=off`：不开口子，也不统计
+
+业务指标、换路径、Prometheus 配置见 [SKILL.md](SKILL.md)。
+
 ## 运行统计（运行统计.qi，进程自身 内存 / CPU / 线程 / fd / 协程）
 
 ```qi
 应用值 = 应用值
-    .使用运行统计()          // /metrics 上多出 process_* 那组（要先 挂指标）
     .挂运行统计()            // 同一份数据的 JSON：/stats（挂运行统计于 换路径）
     .运行统计日志(30);       // 可选：每 30 秒往 stderr 打一行 [stats] rss=… cpu=…%
 ```
@@ -979,7 +1000,7 @@ API：
 `process_open_file_descriptor_count`（Windows 为句柄数）、`process_uptime_seconds`、
 `qi_goroutines`、`qi_coroutines`、`qi_json_handles`（只涨不跌 = 忘了 JSON.删除）、`qi_mailboxes`。
 
-- /stats 与 /metrics **同一把口令**（QI_METRICS_TOKEN、只认 Bearer、404 不 401、没配就不挂）
+- /stats 与 /metrics **同一把口令**（QI_METRICS_TOKEN、只认 Bearer、404 不 401、没配就用同一个临时口令）
 - /stats 多一个 `cpu_percent`：距上次抓取的 CPU 占比，一位小数，首次 0，多核可超 100。
   是瞬时读数，告警用 /metrics 的 `process_cpu_time_seconds_total` 配 rate()
 - /metrics 里 CPU 秒、运行秒截断到整数（注册表量表是整数槽）；要毫秒看 /stats
