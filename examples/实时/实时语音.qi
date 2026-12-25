@@ -4,7 +4,7 @@
 //
 // 跑：
 //   export DASHSCOPE_API_KEY=sk-…
-//   QI_PACKAGES_PATH=… qi run 实时语音.qi
+//   qi run examples/实时/实时语音.qi
 //   浏览器打开 http://127.0.0.1:41777/
 //
 // 页面本身是一个 LiveView 页（状态指示由服务端渲染），麦克风和音频播放归

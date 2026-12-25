@@ -1,5 +1,5 @@
 // QiUI 双模前端框架最小可运行示例（单二进制零 Node 依赖）
-// 运行：qi run examples/前端框架示例.qi
+// 运行：qi run examples/页面/前端框架示例.qi
 包 主程序;
 
 导入 标准库.输入输出 作为 IO;

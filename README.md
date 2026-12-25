@@ -19,9 +19,21 @@ Web = "https://github.com/qilang-project/qi-web"
 
 核心能力围绕 **路由 · 请求/响应 · 中间件 · 会话/认证 · 静态资源 · 实时通信** 组织，全部从 `Web` 根包导出：
 
-- **基础 HTTP**：`请求.qi` · `上下文.qi` · `配置.qi` · `响应.qi` · `路由.qi` · `匹配器.qi` · `服务器.qi`
-- **常用工程组件**：`中间件.qi` · `静态文件.qi` · `会话.qi` · `认证.qi` · `上传.qi` · `表单.qi` · `控制器.qi`
-- **实时与前端框架**：`事件流.qi`（SSE） · `实时页面.qi`（LiveView 实时 UI） · `实时JSON.qi`（RFC 6902 Patch） · **`前端框架.qi`（QiUI 零 Node 双模前端微框架，Signals + `q-*` 指令 + `Qi.html`/`Qi.svg` + `Qi.api`/`Qi.live`/`Qi.ai`）** · `RPC.qi`
+| 目录 | 内容 |
+| --- | --- |
+| `核心/` | 请求、上下文、响应、路由、匹配器、服务器、中间件、控制器、静态文件、配置、日志、链式写法 |
+| `页面/` | HTML 块、布局、组件、表单、上传、分页、数据表、资源后台、PDF、QiUI 前端框架与热重载 |
+| `实时/` | 实时页面（LiveView）、实时 JSON、广播、消息、组件、流、语音、SSE 事件流 |
+| `用户/` | 会话、持久会话、CSRF、认证、账户、用户偏好 |
+| `数据/` | 查询、仓储、迁移、建表 |
+| `智能/` | AI 代理流、对话历史、聊天界面 |
+| `协议/` | RPC（Connect）、gRPC |
+| `监控/` | 指标、运行统计、Prometheus 告警规则 |
+| `前端/` | 浏览器端 TypeScript 源码；构建产物在 `assets/` 和 `页面/前端资产.qi` |
+| `examples/` `测试/` `docs/` | 示例、测试、设计文档 |
+
+目录只用来归类，导入时不写目录名：`用户/会话.qi` 是 `导入 Web.会话`。
+新增目录要登记到 `qi.toml` 的 `[源码] 目录`；`Web.qi` 里写 `公开 导入 Web.模块名`。
 
 公开 API 同时支持链式接收器方法与自由函数（`应用值.获取("/", 处理)` 与 `获取(应用值, "/", 处理)` 等价，推荐链式写法）：
 
@@ -74,93 +86,68 @@ Web = "https://github.com/qilang-project/qi-web"
 
 ## 示例
 
-示例通过 `examples/qi_packages/Web -> ../..` 符号链接就地解析 `导入 Web`
-（编译器会向上找 `qi_packages`）。该链接不入 git（Windows 检出会坏），克隆后跑示例前先建：
-
-```bash
-mkdir -p examples/qi_packages && ln -s ../.. examples/qi_packages/Web
-```
-
-IDE 里看到 qi_packages/Web 下"套娃"出整个仓库，是符号链接的正常渲染，不是文件重复。
+示例按主题分目录，在仓库里可以直接运行，例如 `qi run examples/入门/核心API.qi`。
 
 建议按这个顺序看：
 
-- `examples/核心API.qi`
+- `examples/入门/核心API.qi`
   - 最短路径认识新核心
-- `examples/自定义中间件.qi`
+- `examples/入门/自定义中间件.qi`
   - 看 `middleware(next, ctx)` 的写法
-- `examples/配置与中间件.qi`
-  - 看 `Ctx + config + middleware + static`
-- `examples/恢复中间件.qi`
-  - 看显式 `抛出` 如何被 recover 转成 500
-- `examples/路由分组.qi`
+- `examples/功能检查/恢复测试.qi`
+  - 看处理器崩溃后服务器如何继续服务
+- `examples/入门/路由分组.qi`
   - 看分组和显式路由注册
   - 看参数提取
-- `examples/一等处理器.qi`
+- `examples/入门/一等处理器.qi`
   - 看 handler 作为函数值使用
-- `examples/完整服务器.qi`
+- `examples/入门/完整服务器.qi`
   - 直接运行完整服务器
-- `examples/会话与认证.qi`
-  - 看 cookie / session / bearer / auth middleware
-- `examples/控制器扩展.qi`
-  - 控制器只作为上层扩展
+- `examples/入门/会话示例.qi`
+  - 看会话的用法
 
 ## 快速开始
 
 运行核心 API 示例：
 
 ```bash
-cd /path/to/qilang
-cargo run -p qi-compiler -- run qi-web/examples/核心API.qi
+qi run examples/入门/核心API.qi
 ```
 
 运行路由分组示例：
 
 ```bash
-cd /path/to/qilang
-cargo run -p qi-compiler -- run qi-web/examples/路由分组.qi
+qi run examples/入门/路由分组.qi
 ```
 
 运行一等处理器示例：
 
 ```bash
-cd /path/to/qilang
-cargo run -p qi-compiler -- run qi-web/examples/一等处理器.qi
+qi run examples/入门/一等处理器.qi
 ```
 
 运行自定义中间件示例：
 
 ```bash
-cd /path/to/qilang
-cargo run -p qi-compiler -- run qi-web/examples/自定义中间件.qi
-```
-
-运行配置 / 中间件示例：
-
-```bash
-cd /path/to/qilang
-cargo run -p qi-compiler -- run qi-web/examples/配置与中间件.qi
+qi run examples/入门/自定义中间件.qi
 ```
 
 运行 recover 示例：
 
 ```bash
-cd /path/to/qilang
-cargo run -p qi-compiler -- run qi-web/examples/恢复中间件.qi
+qi run examples/功能检查/恢复测试.qi
 ```
 
 运行完整服务器示例：
 
 ```bash
-cd /path/to/qilang
-cargo run -p qi-compiler -- run qi-web/examples/完整服务器.qi
+qi run examples/入门/完整服务器.qi
 ```
 
 运行会话 / 认证示例：
 
 ```bash
-cd /path/to/qilang
-cargo run -p qi-compiler -- run qi-web/examples/会话与认证.qi
+qi run examples/入门/会话示例.qi
 ```
 
 默认监听：
@@ -260,7 +247,7 @@ http://127.0.0.1:3076
 - 压缩只对 `text/*`、`application/json`、`application/xml`、`application/javascript`、`image/svg+xml` 等可压缩类型生效
 - 压缩绕过常规序列化，直接把 headers + 压缩字节写到 socket，业务侧的 `响应.主体` 是 UTF-8 字符串这个限制不影响它
 
-完整示例：`examples/CORS_压缩_缓存.qi`
+完整示例：`examples/协议/CORS_压缩_缓存.qi`
 
 `使用开发中间件` 现在默认会串上：
 
@@ -355,7 +342,7 @@ http://127.0.0.1:3076
 - 依赖 `ctx.客户端句柄`，HTTP/2 下不可用。
 - 连接在 `SSE结束` 后关闭；`EventSource` 默认会自动重连重放，一次性流务必发
   结束事件让前端主动 `close()`。
-- LLM 流式聊天完整示例见 `examples/llm_聊天_SSE.qi`（有 QI_LLM_KEY 走
+- LLM 流式聊天完整示例见 `examples/实时/llm_聊天_SSE.qi`（有 QI_LLM_KEY 走
   qi-harness `流式问` 真 token 流，无 key 降级为固定回复逐字推送）。
 
 ## 实时页面（LiveView 式）
@@ -426,8 +413,8 @@ DOM 树逐节点对齐，只改有差异的属性/文本/节点，焦点、光�
   `window.qiHooks = {名字: {mounted(el, ctx), updated(el, ctx), destroyed(el)}}`，
   模板里 `<div data-hook="名字" data-key="…">`。updated 只在服务端这一帧
   真改到该元素（含子树）时触发；**要配 `data-key`**，不然节点被 morph 换掉
-  就是一轮白建的 destroyed + mounted。示例见 `examples/实时_钩子.qi`。
-- 完整示例见 `examples/实时_计数器.qi`（计数 + 防抖回显 + keyed 待办 + 标题指令）。
+  就是一轮白建的 destroyed + mounted。示例见 `examples/实时/实时_钩子.qi`。
+- 完整示例见 `examples/实时/实时_计数器.qi`（计数 + 防抖回显 + keyed 待办 + 标题指令）。
 
 ### 实时消息（定时器 / 后台任务 / 服务端主动推）
 
@@ -486,7 +473,7 @@ DOM 树逐节点对齐，只改有差异的属性/文本/节点，焦点、光�
 - **代价**：带消息的连接循环每 100ms 醒一次查邮箱（不带消息的路由仍是纯阻塞，
   零开销），也就是定时消息最坏迟 100ms 到。
 - 跨连接推送不走这里——「一个人操作，同 topic 所有人都更新」用下面的 `频道广播`。
-- 完整示例见 `examples/实时_时钟与异步.qi`（秒表 + 2 秒慢任务，慢任务跑的时候
+- 完整示例见 `examples/实时/实时_时钟与异步.qi`（秒表 + 2 秒慢任务，慢任务跑的时候
   秒表照走）。
 
 ### 上传（进度 / 校验 / 取消）
@@ -538,7 +525,7 @@ HTML {
 几十 MB 以上建议单开一个直传端点。收完才从临时文件挪到正式位置，中途断了不留半个
 正式文件；取消会把半截临时文件一起清掉。
 
-完整示例见 `examples/实时_上传.qi`。
+完整示例见 `examples/实时/实时_上传.qi`。
 
 ### 表单（校验 / 错误 / 保留输入）
 
@@ -594,7 +581,7 @@ HTML {
 用户把邮箱改对了「请填邮箱」还红在那儿——这个坑写示例时当场踩过一次，单看代码
 完全合理，只有在浏览器里连着改几个字段才看得出来。
 
-完整示例见 `examples/实时_表单校验.qi`。
+完整示例见 `examples/实时/实时_表单校验.qi`。
 
 ### 轻路由（live_patch / handle_params）
 
@@ -630,7 +617,7 @@ HTML { <a data-patch="?tab=已完成" href="?tab=已完成">已完成</a> }
 （同一套初始状态/渲染/事件处理）。换页面用 `指令_跳转` 整页走。路径本身可以变
 （`/board/7`，路由写成 `/board/:id`），`参数处理函数` 拿得到新路径。
 
-完整示例见 `examples/实时_轻路由.qi`（三个标签页 + 翻页 + 后退键 + 服务端
+完整示例见 `examples/实时/实时_轻路由.qi`（三个标签页 + 翻页 + 后退键 + 服务端
 push_patch；页面上那个「本连接换过 N 次 URL」只增不减，证明连接从头到尾是同一条）。
 
 ### 客户端动作（JS commands）
@@ -673,7 +660,7 @@ HTML {
 `data-js-keep`：morph 就不再管它的 class 和 style。代价是服务端也改不动这两项，
 这个元素的外观整个交给客户端。真需要服务端控制的状态，还是放服务端。
 
-完整示例见 `examples/实时_客户端动作.qi`（页面上有个每秒跳的计数，专门用来看
+完整示例见 `examples/实时/实时_客户端动作.qi`（页面上有个每秒跳的计数，专门用来看
 「帧一直在来」时哪些改动活得下来、哪些活不下来）。
 
 ### 实时组件（LiveComponent）
@@ -749,7 +736,7 @@ JSON 对象里，改一处要通读全部。`实时组件.qi` 把状态和事件
 还是用 `对于={}` + 结构化 diff——那条路服务端知道每项长什么样，改一个字段只发
 一个槽位。流适合「一条进来就基本不动」的场景。
 
-完整示例见 `examples/实时_组件与流.qi`（两个计数器组件 + 一条消息流）。
+完整示例见 `examples/实时/实时_组件与流.qi`（两个计数器组件 + 一条消息流）。
 
 ### 实时广播（PubSub / 跨连接共享）
 
@@ -799,7 +786,7 @@ SSE 只下行：频道能挂 SSE 订阅者，`频道广播 / 频道指令 / 频�
 上行走普通 POST，自己改共享状态再 `频道广播JSON补丁(频道, topic, 旧JSON, 新JSON)`。
 
 差分原语可单独用：`JSON差分(旧, 新)` / `JSON差分按键(旧, 新, "id")` / `JSON应用补丁(原文, 补丁)` / `JSON相等`。
-示例：`examples/实时JSON_计数器.qi`。
+示例：`examples/实时/实时JSON_计数器.qi`。
 
 ## RPC（Connect 协议）
 
@@ -834,7 +821,7 @@ curl -X POST http://127.0.0.1:7429/greet.GreeterService/SayHello \
   unimplemented→501、unavailable→503、internal→500 等）。
 - 处理函数用 `RPC错误(错误码, 消息)` 生成错误返回值，正常路径直接返回响应 JSON。
 - `connect-protocol-version: 1` 请求头按规范忽略；`application/proto` 请求回 415。
-- 完整示例（含错误路径）见 `examples/rpc_问候.qi`。
+- 完整示例（含错误路径）见 `examples/协议/rpc_问候.qi`。
 
 ## 标准 gRPC（HTTP/2 + Protobuf）
 
@@ -937,7 +924,7 @@ API：
   函数体，调用方不动。
 - 已有的裸 DDL 不强制迁移：它们在 SQLite 上照常工作，真要换后端时才改写那一处。
 
-设计背景见 `docs/多数据库设计.md`；可运行示例 `examples/多后端建表.qi`
+设计背景见 `docs/多数据库设计.md`；可运行示例 `examples/数据/多后端建表.qi`
 （打印三段 DDL + 在 SQLite 上真跑一遍建表/插入/默认值）。
 
 ## 现在的取舍

@@ -9,7 +9,7 @@
 // 注册表 window.qiHooks 通过 头部函数 放进首屏 <head>，首屏解析即生效，
 // 后续 WS 增量帧不重发脚本。JS 里的标识符一律英文 —— 中文只写在 qi 里。
 //
-// 跑：qi run examples/实时_钩子.qi
+// 跑：qi run examples/实时/实时_钩子.qi
 // 浏览器打开 http://127.0.0.1:6473/
 包 主程序
 

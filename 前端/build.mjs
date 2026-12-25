@@ -4,7 +4,7 @@
 //   ../assets/qiui-core.js  ../assets/qiui.css   LiveView 运行时 + 应用样式表
 //   ../assets/qiui-json.js                       实时 JSON 轨客户端（live-json.ts，独立产物）
 //   ../assets/qiui-app.js                        QiUI 双模前端框架（Signals + q-* 指令 + qi.html + 协议层）
-//   ../前端资产.qi           四份产物都作为原始字符串常量编译进二进制（单文件部署）
+//   ../页面/前端资产.qi           四份产物都作为原始字符串常量编译进二进制（单文件部署）
 import { build, transform } from 'esbuild';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -98,7 +98,7 @@ const qi = `// 本文件由 前端/build.mjs 生成，**不要手改**。
     返回 \`${appJs}\`;
 }
 `;
-writeFileSync(join(here, '..', '前端资产.qi'), qi);
+writeFileSync(join(here, '..', '页面', '前端资产.qi'), qi);
 
 const kb = (s) => (s.length / 1024).toFixed(1) + ' KB';
 console.log(`qiui-core.js  ${kb(js)}  (内含运行时样式 ${kb(runtimeCss)})`);

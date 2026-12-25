@@ -4,7 +4,7 @@
 // 下产出三段语义等价、语法各自合法的 CREATE TABLE，并在 SQLite 上真跑一遍
 // （建表 → 插入 → 读回默认值），确认生成的 DDL 不只是字符串对得上。
 //
-// 运行：qi run qi-web/examples/多后端建表.qi
+// 运行：qi run examples/数据/多后端建表.qi
 包 主程序
 
 导入 标准库.字符串

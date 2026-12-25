@@ -5,7 +5,7 @@ TS/CSS 源码 → esbuild → `../assets/`（**产物签入仓库**）。
 为什么产物要签入：用 qi-web 的人不该被迫装 node。只有要改前端框架/运行时源码的人才跑构建。
 
 ```bash
-npm ci && npm run build     # 构建全部 4 份产物并刷新 ../前端资产.qi
+npm ci && npm run build     # 构建全部 4 份产物并刷新 ../页面/前端资产.qi
 npm run typecheck           # TypeScript 严格类型检查
 npx vitest run              # 运行全套单元测试（13 套件 / 167 用例）
 ```
@@ -19,7 +19,7 @@ npx vitest run              # 运行全套单元测试（13 套件 / 167 用例�
 | `src/live-json.ts` + `src/json-patch.ts` | `../assets/qiui-json.js` | 实时 JSON 轨客户端：`window.qiLiveJson` / `qiLiveJsonSSE` / `qiJsonPatch`（RFC 6902） |
 | `src/qiui.css` | `../assets/qiui.css` | 应用样式表：设计令牌 + 基础元素 + 组件类 |
 
-构建同时生成 `../前端资产.qi`，把四份产物各作为一个原始字符串常量嵌进 qi（`前端框架脚本源()` / `运行时脚本源()` / `JSON运行时脚本源()` / `样式源()`）。应用调用 `应用.启用前端框架()` 即可直接从二进制内存响应 `/_qi/qiui-app.js` 与 `/_qi/qiui.css`，无需分发外部静态目录或安装 Node。
+构建同时生成 `../页面/前端资产.qi`，把四份产物各作为一个原始字符串常量嵌进 qi（`前端框架脚本源()` / `运行时脚本源()` / `JSON运行时脚本源()` / `样式源()`）。应用调用 `应用.启用前端框架()` 即可直接从二进制内存响应 `/_qi/qiui-app.js` 与 `/_qi/qiui.css`，无需分发外部静态目录或安装 Node。
 
 ## 两条约束
 

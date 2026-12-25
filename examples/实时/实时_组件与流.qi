@@ -1,6 +1,6 @@
 // 实时组件 + 实时流 —— LiveComponent 与 Streams 各来一个
 //
-// 跑：qi run examples/实时_组件与流.qi   然后开 http://127.0.0.1:41552/
+// 跑：qi run examples/实时/实时_组件与流.qi   然后开 http://127.0.0.1:41552/
 //
 // 页面上两块东西，各自演示一件事：
 //
