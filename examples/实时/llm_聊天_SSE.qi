@@ -4,7 +4,7 @@
 // GET /chat?q=…  SSE 流：有 QI_LLM_KEY 时走 Harness 流式问（真 LLM token 流）；
 //                无 key 时降级为固定回复逐字符推送——不依赖网络也能跑通全链路。
 //
-// 跑：QI_PACKAGES_PATH=… qi run llm_聊天_SSE.qi
+// 跑：qi run examples/实时/llm_聊天_SSE.qi
 //     可选环境变量：QI_LLM_KEY / QI_LLM_BASE(默认 api.deepseek.com) / QI_LLM_MODEL(默认 deepseek-chat)
 // 验证：curl -N "http://127.0.0.1:4172/chat?q=你好"
 包 主程序

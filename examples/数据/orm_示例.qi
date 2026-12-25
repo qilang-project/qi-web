@@ -2,8 +2,7 @@
 //
 // 端口无关，不起服务：直接用内存 SQLite 演示
 //   建表(反射派生) → 插入 → 链式查 → 更新 → 删除 → 泛型仓储。
-// 运行： export QI_PACKAGES_PATH=<仓库根>/qi_packages
-//        qi run qi-web/examples/orm_示例.qi
+// 运行： qi run examples/数据/orm_示例.qi
 
 包 主程序
 

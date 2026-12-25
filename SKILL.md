@@ -153,7 +153,7 @@ JS / CSS / JSON / HTML 每次凭 ETag 确认（没变回 304），图片与字�
 返回 SSE完成响应();                        // 状态码 0 = handler 已自行写完
 ```
 
-EventSource 断连会自动重连重放——一次性流发 `done` 之类结束事件让前端 `es.close()`。LLM 流式聊天示例 `examples/llm_聊天_SSE.qi`（qi-harness `流式问` 的块回调里直接 `SSE发送`）。
+EventSource 断连会自动重连重放——一次性流发 `done` 之类结束事件让前端 `es.close()`。LLM 流式聊天示例 `examples/实时/llm_聊天_SSE.qi`（qi-harness `流式问` 的块回调里直接 `SSE发送`）。
 
 ## 实时页面（实时页面.qi，LiveView 式）
 
@@ -197,7 +197,7 @@ EventSource 断连会自动重连重放——一次性流发 `done` 之类结束
 ```
 
 - 嵌套组件/片段直接 `{子块}` 或 `{块数组}`；受信任的原始脚本/片段可用 `块加原文(创建片段(), 文本)`。
-- `href`/`src` 里的动态值自动校验协议（拒绝 `javascript:`），无需手工 `转义HTML`。完整语法测试见 `examples/HTML模板语法.qi`。
+- `href`/`src` 里的动态值自动校验协议（拒绝 `javascript:`），无需手工 `转义HTML`。完整语法测试见 `examples/页面/HTML模板语法.qi`。
 
 ### 页面样式与 `<head>` 规范（不要把 `<style>` 拼进 `渲染()`！）
 
@@ -254,7 +254,7 @@ EventSource 断连会自动重连重放——一次性流发 `done` 之类结束
 `data-click` / `data-input`（+`data-debounce`）/ `data-keyup`（+`data-key-filter`、`data-clear-on-key`）/ `data-submit` / `data-confirm`；
 事件参数 `data-value-*`（**写 kebab**：`data-value-card-id` → 载荷键 `cardId`；写成 `data-value-cardId` 会被浏览器小写化而**静默失效**）；
 `data-key` morph 对齐键（必须是跟着数据走的稳定 id，用循环下标等于没 key）；`data-ignore` 跳过子树。
-断线指数退避重连（0.5s→8s），`<body>` 带 `qi-offline`，触发元素等待回帧期间带 `qi-loading`。示例 `examples/实时_计数器.qi`。
+断线指数退避重连（0.5s→8s），`<body>` 带 `qi-offline`，触发元素等待回帧期间带 `qi-loading`。示例 `examples/实时/实时_计数器.qi`。
 
 ## 实时消息（实时消息.qi，服务端主动推）
 
@@ -274,7 +274,7 @@ EventSource 断连会自动重连重放——一次性流发 `done` 之类结束
 - `实时异步` 的闭包在另一个协程里跑，**不要碰状态句柄**；要用的值先在外面取出来捕获进去。
 - 邮箱随连接生灭，句柄单调递增永不复用 → 迟到的定时器安静丢弃，不会打进新连接。
 - 代价：这类连接每 100ms 醒一次查邮箱（不带消息的路由仍是纯阻塞）。
-- 跨连接推送不走这里，用 `实时广播.qi` 的 `频道广播`。示例 `examples/实时_时钟与异步.qi`。
+- 跨连接推送不走这里，用 `实时广播.qi` 的 `频道广播`。示例 `examples/实时/实时_时钟与异步.qi`。
 
 ## 上传（上传.qi，进度 / 校验 / 取消）
 
@@ -291,7 +291,7 @@ HTML { <div data-upload-drop="照片">{上传输入(状态,"照片","选照片")
 
 **安全要点**：服务端独立校验（客户端那道只是体验）；大小按**实际收到的字节**算（size 能谎报）；文件名清洗掉 `..`/分隔符，落盘名是「时间戳_编号_清洗名」，上传方决定不了写到哪；accept 的文件名和 MIME 都可伪造，只挡「选错文件」。
 
-**传输**：WS 文本帧 + base64（多 1/3），复用已鉴权连接。几十 MB 以上建议另开直传端点。示例 `examples/实时_上传.qi`。
+**传输**：WS 文本帧 + base64（多 1/3），复用已鉴权连接。几十 MB 以上建议另开直传端点。示例 `examples/实时/实时_上传.qi`。
 
 ## 表单（表单.qi，校验 / 错误 / 保留输入）
 
@@ -310,7 +310,7 @@ HTML { <form data-change="校验" data-submit="注册">{文本字段(表,"name",
 渲染：`文本/密码/邮箱/数字/多行字段(表, 字段, 标签)`（标签+输入框+错误一次给齐）、`错误块(表,字段)`。
 校验按**字符数**不是字节数；每字段只留第一条错。
 
-**两个必须知道的**：① 错误只在 `动过(表)` 之后才**渲染**（一进页面糊一脸红字很讨厌），但 `表单有错` 一直准。② 错误在 `表单载入` 时**清空**——错误是从值推出来的，不整套重算的话用户改对了红字还挂着。示例 `examples/实时_表单校验.qi`。
+**两个必须知道的**：① 错误只在 `动过(表)` 之后才**渲染**（一进页面糊一脸红字很讨厌），但 `表单有错` 一直准。② 错误在 `表单载入` 时**清空**——错误是从值推出来的，不整套重算的话用户改对了红字还挂着。示例 `examples/实时/实时_表单校验.qi`。
 
 ## 轻路由（实时参数.qi，live_patch / handle_params）
 
@@ -326,7 +326,7 @@ HTML { <a data-patch="?tab=x" href="?tab=x">x</a> }                    // href �
 
 `参数处理函数` 的触发点：首屏 GET（**服务端按真实 URL 直出，不会先渲默认值再跳**）、WS 连上报一次、点 data-patch、前进后退、服务端 push。
 
-**边界**：live_patch 不是 live_navigate —— 目标必须还是这个页面。换页面用 `指令_跳转`。路径可变（路由写 `/board/:id`）。示例 `examples/实时_轻路由.qi`。
+**边界**：live_patch 不是 live_navigate —— 目标必须还是这个页面。换页面用 `指令_跳转`。路径可变（路由写 `/board/:id`）。示例 `examples/实时/实时_轻路由.qi`。
 
 ## 客户端动作（客户端动作.qi，JS commands）
 
@@ -341,7 +341,7 @@ HTML { <button data-js-click={动作值(链)}>展开</button>
 
 操作：`切换显隐/显示/隐藏(动作,选择器)`、`加类/去类/切类(动作,选择器,类名)`、`闪一下(动作,选择器,类名,毫秒)`、`设属性/删属性`、`聚焦/滚动到`、`派发事件(动作,选择器,事件名,载荷JSON)`；`动作值(动作)` 出属性值。**选择器留空 = 触发的那个元素**。同元素再写 `data-click` 就客户端服务端各做各的。服务端下发用 `实时指令(状态, 指令_动作(链))`。
 
-**⚠ 必须知道**：这些改的是 DOM，morph 会把 class/style 同步回服务端版本 —— 展开的菜单下一帧就合上（哪怕那帧跟它无关）。要存活就在元素上写 `data-js-keep`（morph 不再管它的 class/style，代价是服务端也改不动）。示例 `examples/实时_客户端动作.qi`。
+**⚠ 必须知道**：这些改的是 DOM，morph 会把 class/style 同步回服务端版本 —— 展开的菜单下一帧就合上（哪怕那帧跟它无关）。要存活就在元素上写 `data-js-keep`（morph 不再管它的 class/style，代价是服务端也改不动）。示例 `examples/实时/实时_客户端动作.qi`。
 
 ## 实时组件（实时组件.qi，LiveComponent）
 
@@ -367,7 +367,7 @@ HTML { <ul id="msgs" data-ignore></ul> }
 流前插(状态, "msgs", 键, 块)     流删除(状态, "msgs", 键)     流清空(状态, "msgs")
 ```
 
-键就是项的 `data-key`，必须是稳定 id。**列表项内部字段会随状态变**（每项有勾选框）就别用流，用 `对于={}` + 结构化 diff（那条路改一个字段只发一个槽位）。示例 `examples/实时_组件与流.qi`。
+键就是项的 `data-key`，必须是稳定 id。**列表项内部字段会随状态变**（每项有勾选框）就别用流，用 `对于={}` + 结构化 diff（那条路改一个字段只发一个槽位）。示例 `examples/实时/实时_组件与流.qi`。
 
 ### 实时 JSON 轨（接口 live 化）
 
@@ -399,7 +399,7 @@ SSE 只下行：频道能挂 SSE 订阅者，`频道广播 / 频道指令 / 频�
 上行走普通 POST，自己改共享状态再 `频道广播JSON补丁(频道, topic, 旧JSON, 新JSON)`。
 
 差分原语可单独用：`JSON差分(旧, 新)` / `JSON差分按键(旧, 新, "id")` / `JSON应用补丁(原文, 补丁)` / `JSON相等`。
-示例：`examples/实时JSON_计数器.qi`。
+示例：`examples/实时/实时JSON_计数器.qi`。
 
 ## RPC（RPC.qi，Connect 协议 JSON 一元）
 
@@ -413,7 +413,7 @@ Connect 协议 unary + JSON codec（connect-go/connect-es/buf curl 可直连）�
 返回 RPC错误("invalid_argument", "说明");   // → 400 + {"code":…,"message":…}
 ```
 
-错误码映射（Connect 规范子集）：invalid_argument/failed_precondition/out_of_range→400、unauthenticated→401、permission_denied→403、not_found→404、deadline_exceeded→408、already_exists/aborted→409、resource_exhausted→429、unimplemented→501、unavailable→503、其余→500。`application/proto` 请求回 415。示例 `examples/rpc_问候.qi`。
+错误码映射（Connect 规范子集）：invalid_argument/failed_precondition/out_of_range→400、unauthenticated→401、permission_denied→403、not_found→404、deadline_exceeded→408、already_exists/aborted→409、resource_exhausted→429、unimplemented→501、unavailable→503、其余→500。`application/proto` 请求回 415。示例 `examples/协议/rpc_问候.qi`。
 
 ## 标准 gRPC（gRPC.qi，HTTP/2 + Protobuf）
 

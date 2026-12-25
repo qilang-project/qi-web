@@ -58,7 +58,7 @@
 //   }
 // **上行不经这里**：SSE 是单向的。事件走普通 HTTP POST，handler 自己改共享状态，
 // 再 频道广播JSON补丁(频道, topic, 旧JSON, 新JSON) 把差异推给全体（WS + SSE）。
-// 见 examples/实时JSON_计数器.qi。
+// 见 examples/实时/实时JSON_计数器.qi。
 // 断开检测：每次写失败即摘掉该连接；心跳注释每 心跳毫秒 一次，所以最坏
 // 一个心跳周期后 频道SSE保持 返回、handler 结束、框架关 socket。
 包 Web;

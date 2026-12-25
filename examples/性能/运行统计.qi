@@ -2,7 +2,7 @@
 
 // 进程运行统计：/metrics 上多出 process_* 那组，/stats 给同一份数据的 JSON。
 //
-//   QI_METRICS_TOKEN=public qi run examples/运行统计.qi
+//   QI_METRICS_TOKEN=public qi run examples/性能/运行统计.qi
 //   curl -s http://127.0.0.1:41927/stats
 //   curl -s http://127.0.0.1:41927/metrics | grep -E '^process_|^qi_'
 //

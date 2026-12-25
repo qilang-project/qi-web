@@ -16,7 +16,7 @@ Rebuild the built ones with:
 cd qi-web/前端 && npm install && npm run build
 ```
 
-That also regenerates `qi-web/前端资产.qi`, which embeds both as qi string
+That also regenerates `qi-web/页面/前端资产.qi`, which embeds both as qi string
 constants so an app still deploys as a single binary.
 
 ## Using them from qi

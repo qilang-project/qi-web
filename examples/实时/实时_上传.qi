@@ -1,6 +1,6 @@
 // 上传（对标 Phoenix allow_upload / live_file_input）
 //
-// 跑：qi run examples/实时_上传.qi   然后开 http://127.0.0.1:41556/
+// 跑：qi run examples/实时/实时_上传.qi   然后开 http://127.0.0.1:41556/
 //
 // 选文件（或者直接把文件拖到虚线框里）。文件跟着已经建好的 WebSocket 一块块送，
 // 服务端边收边落盘，每收一块更新一次进度 —— 进度条就是普通的状态 → HTML，

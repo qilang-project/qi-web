@@ -7,7 +7,7 @@
 //   POST /bump           普通 HTTP 上行：改共享计数 → 频道广播JSON补丁 推给全体 SSE/WS 订阅者
 //
 // 三个用户函数（初始状态 / 处理事件）两条轨共用；区别只在 渲染 vs 投影。
-// 跑：qi run examples/实时JSON_计数器.qi，浏览器开 http://127.0.0.1:43117/json
+// 跑：qi run examples/实时/实时JSON_计数器.qi，浏览器开 http://127.0.0.1:43117/json
 包 主程序
 
 导入 标准库.字符串
