@@ -1,0 +1,807 @@
+// qi-web · 标准 MCP OAuth 2.1 授权服务（RFC 9728 + RFC 8414 + RFC 7591 + PKCE S256）
+//
+// 让任意 qi-web 应用一行挂载即可接入 Gemini Cloud MCP、Claude、ChatGPT 等远程 OAuth MCP 客户端：
+//   - GET  /.well-known/oauth-protected-resource（及资源路径对应子路径）
+//   - GET  /.well-known/oauth-authorization-server（及 openid-configuration 别名）
+//   - POST /oauth/register（RFC 7591 动态客户端注册）
+//   - GET  /oauth/authorize & POST /oauth/authorize（授权确认页 + 内联登录 + CSRF 保护）
+//   - POST /oauth/token（authorization_code + PKCE S256 校验，及 refresh_token 刷新）
+//
+// 所有 client_secret、一次性授权码与 refresh_token 均仅存 HMAC-SHA256 哈希，绝不落盘明文。
+
+包 Web;
+
+导入 标准库.JSON 作为 J;
+导入 标准库.字符串;
+导入 标准库.时间;
+导入 标准库.同步;
+导入 标准库.加密 作为 加密;
+导入 标准库.字节切片 作为 字节切片;
+导入 标准库.随机 作为 随机;
+导入 标准库.数据库;
+导入 Web.会话 作为 会话;
+
+公开 结构体 MCPOAuth配置 {
+    库: 整数,
+    Cookie密钥: 字符串,
+    哈希密钥: 字符串,                         // 可选，默认 "qi-mcp-oauth-v1"
+    资源名称: 字符串,                         // 展示在元数据与授权确认页
+    资源路径: 字符串,                         // 默认 "/mcp"
+    默认范围: 字符串,                         // 默认 "mcp"
+    登录Cookie名: 字符串,                     // 可选；非空时内联表单登录成功后自动写签名 Cookie
+    权限说明: 数组<字符串>,                   // 展示在授权确认页的权限要点
+    查当前用户: 函数(上下文): 字符串,         // 返回 JSON {"id":1,"email":"...","display_name":"..."} 或 ""
+    校验登录: 函数(字符串, 字符串): 字符串,   // (邮箱, 密码) -> 返回 JSON {"ok":true,"user":{"id":1,...}} 或 ""
+    校验用户有效: 函数(整数): 布尔,           // refresh_token 刷新前检查用户仍有效（未停用）
+    签发令牌: 函数(整数, 字符串): 字符串,     // (用户ID, 客户端名) -> 返回新签发的 Bearer access_token
+}
+
+变量 _MCPOAuth锁: 整数 = 同步.创建锁();
+变量 _MCPOAuth表已建: 整数 = 0;
+变量 _MCPOAuth表已建库: 整数 = 0;
+
+变量 _MCPOAuth配置已设: 整数 = 0;
+变量 _MCPOAuth配置: MCPOAuth配置 = 新建 MCPOAuth配置 {
+    库: 0,
+    Cookie密钥: "",
+    哈希密钥: "qi-mcp-oauth-v1",
+    资源名称: "MCP Server",
+    资源路径: "/mcp",
+    默认范围: "mcp",
+    登录Cookie名: "",
+    权限说明: 数组<字符串>(),
+    查当前用户: 默认查当前用户,
+    校验登录: 默认校验登录,
+    校验用户有效: 默认校验用户有效,
+    签发令牌: 默认签发令牌,
+};
+
+函数 默认查当前用户(上下文值: 上下文) : 字符串 { 返回 ""; }
+函数 默认校验登录(邮箱: 字符串, 密码: 字符串) : 字符串 { 返回 ""; }
+函数 默认校验用户有效(用户ID: 整数) : 布尔 { 返回 用户ID > 0; }
+函数 默认签发令牌(用户ID: 整数, 客户端名: 字符串) : 字符串 { 返回 ""; }
+
+函数 初始化MCPOAuth表(库: 整数) {
+    如果 (库 <= 0) { 返回; }
+    同步.加锁(_MCPOAuth锁);
+    延迟 同步.解锁(_MCPOAuth锁);
+    如果 (_MCPOAuth表已建 == 1 且 _MCPOAuth表已建库 == 库) { 返回; }
+
+    数据库.执行(库, `CREATE TABLE IF NOT EXISTS oauth_clients (
+        client_id TEXT PRIMARY KEY,
+        client_name TEXT NOT NULL DEFAULT '',
+        redirect_uris TEXT NOT NULL DEFAULT '[]',
+        client_secret_hash TEXT NOT NULL DEFAULT '',
+        token_endpoint_auth_method TEXT NOT NULL DEFAULT 'none',
+        created_at INTEGER NOT NULL DEFAULT 0
+    )`);
+    数据库.执行(库, `CREATE TABLE IF NOT EXISTS oauth_codes (
+        code_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        client_id TEXT NOT NULL,
+        redirect_uri TEXT NOT NULL,
+        code_challenge TEXT NOT NULL,
+        code_challenge_method TEXT NOT NULL DEFAULT 'S256',
+        scope TEXT NOT NULL DEFAULT 'mcp',
+        resource TEXT NOT NULL DEFAULT '',
+        expires_at INTEGER NOT NULL,
+        used INTEGER NOT NULL DEFAULT 0
+    )`);
+    数据库.执行(库, `CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
+        token_hash TEXT PRIMARY KEY,
+        user_id INTEGER NOT NULL,
+        client_id TEXT NOT NULL,
+        client_name TEXT NOT NULL DEFAULT '',
+        scope TEXT NOT NULL DEFAULT 'mcp',
+        expires_at INTEGER NOT NULL,
+        revoked INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL DEFAULT 0
+    )`);
+
+    _MCPOAuth表已建 = 1;
+    _MCPOAuth表已建库 = 库;
+}
+
+// ── 公开协议工具函数 ─────────────────────────────────────────────
+
+公开 函数 推断公开源址(上下文值: 上下文) : 字符串 {
+    变量 主机: 字符串 = 请求头(上下文值, "X-Forwarded-Host").去空白();
+    如果 (主机.为空) { 主机 = 请求头(上下文值, "x-forwarded-host").去空白(); }
+    如果 (主机.为空) { 主机 = 请求头(上下文值, "Host").去空白(); }
+    如果 (主机.为空) { 主机 = 请求头(上下文值, "host").去空白(); }
+    如果 (主机.为空) { 主机 = "127.0.0.1:43928"; }
+    变量 逗: 整数 = 字符串::查找(主机, ",");
+    如果 (逗 > 0) { 主机 = 字符串::子串(主机, 0, 逗).去空白(); }
+
+    变量 协议: 字符串 = 请求头(上下文值, "X-Forwarded-Proto").去空白().转小写();
+    如果 (协议.为空) { 协议 = 请求头(上下文值, "x-forwarded-proto").去空白().转小写(); }
+    变量 协议逗: 整数 = 字符串::查找(协议, ",");
+    如果 (协议逗 > 0) { 协议 = 字符串::子串(协议, 0, 协议逗).去空白(); }
+    如果 (协议 != "http" 且 协议 != "https") {
+        变量 本机: 布尔 = 主机.开头是("127.0.0.1") 或 主机.开头是("localhost") 或 主机.开头是("[::1]");
+        协议 = 如果 本机 { "http" } 否则 { "https" };
+    }
+    返回 协议 + "://" + 主机;
+}
+
+公开 函数 构造MCPWWWAuthenticate头(上下文值: 上下文, 范围: 字符串) : 字符串 {
+    变量 源址: 字符串 = 推断公开源址(上下文值);
+    变量 净范: 字符串 = 范围.去空白();
+    如果 (净范.为空) {
+        净范 = 如果 非 _MCPOAuth配置.默认范围.为空 { _MCPOAuth配置.默认范围 } 否则 { "mcp" };
+    }
+    返回 "Bearer resource_metadata=\"" + 源址 + "/.well-known/oauth-protected-resource\", scope=\"" + 净范 + "\"";
+}
+
+// RFC 7636 PKCE S256: BASE64URL-NO-PAD(SHA256(code_verifier))
+公开 函数 计算PKCES256(校验码: 字符串) : 字符串 {
+    如果 (校验码.为空) { 返回 ""; }
+    变量 哈希十六进制: 字符串 = 加密.SHA256哈希(校验码);
+    如果 (哈希十六进制.为空) { 返回 ""; }
+    变量 字节句柄: 整数 = 字节切片.从十六进制(哈希十六进制);
+    如果 (字节句柄 <= 0) { 返回 ""; }
+    变量 编: 字符串 = 字节切片.转Base64(字节句柄);
+    变量 _ = 字节切片.释放切片(字节句柄);
+    返回 编.替换("+", "-").替换("/", "_").替换("=", "");
+}
+
+// ── 内部辅助 ────────────────────────────────────────────────────
+
+函数 OAuth摘要(原文: 字符串) : 字符串 {
+    变量 密: 字符串 = 如果 非 _MCPOAuth配置.哈希密钥.为空 { _MCPOAuth配置.哈希密钥 } 否则 { "qi-mcp-oauth-v1" };
+    返回 加密.HMAC_SHA256(密, 原文);
+}
+
+函数 OAuthHTML转义(文: 字符串) : 字符串 {
+    返回 文.替换("&", "&amp;")
+        .替换("<", "&lt;")
+        .替换(">", "&gt;")
+        .替换("\"", "&quot;")
+        .替换("'", "&#39;");
+}
+
+函数 OAuth合法回调地址(地址: 字符串) : 布尔 {
+    变量 净: 字符串 = 地址.去空白();
+    如果 (净.为空 或 净.包含(" ") 或 净.包含("\r") 或 净.包含("\n") 或 净.包含("#")) { 返回 假; }
+    如果 (净.开头是("https://") 且 净.字节数 > 10) { 返回 真; }
+    如果 (净.开头是("http://localhost:") 或 净.开头是("http://localhost/")
+        或 净.开头是("http://127.0.0.1:") 或 净.开头是("http://127.0.0.1/")
+        或 净.开头是("http://[::1]:")) {
+        返回 真;
+    }
+    返回 假;
+}
+
+函数 OAuth追加回调参数(基础地址: 字符串, 键: 字符串, 值: 字符串) : 字符串 {
+    变量 接: 字符串 = 如果 基础地址.包含("?") { "&" } 否则 { "?" };
+    返回 基础地址 + 接 + 键 + "=" + 百分号编码(值);
+}
+
+函数 OAuth错误响应(状态码: 整数, 原因: 字符串, 错误码: 字符串, 描述: 字符串) : 响应 {
+    变量 根: 整数 = J.创建对象();
+    延迟 J.删除(根);
+    J.设置字符串(根, "error", 错误码);
+    J.设置字符串(根, "error_description", 描述);
+    变量 响: 响应 = 状态响应(状态码, 原因, "application/json; charset=utf-8", J.转字符串(根));
+    响 = 设置响应头(响, "Cache-Control", "no-store");
+    返回 设置响应头(响, "Pragma", "no-cache");
+}
+
+函数 OAuth读体参数(上下文值: 上下文, 体对象: 整数, 键: 字符串) : 字符串 {
+    如果 (体对象 > 0) {
+        变量 v: 字符串 = J.获取字符串(体对象, 键).去空白();
+        如果 (非 v.为空) { 返回 v; }
+    }
+    返回 表单字段(上下文值, 键).去空白();
+}
+
+函数 OAuth提取Basic凭据(上下文值: 上下文) : (字符串, 字符串) {
+    变量 认证头: 字符串 = 请求头(上下文值, "Authorization").去空白();
+    如果 (认证头.为空) { 认证头 = 请求头(上下文值, "authorization").去空白(); }
+    如果 (认证头.字节数 <= 6) { 返回 ("", ""); }
+    如果 (字符串::子串(认证头, 0, 6).转小写() != "basic ") { 返回 ("", ""); }
+    变量 解码: 字符串 = 加密.Base64解码(字符串::子串从位置(认证头, 6).去空白());
+    变量 冒号: 整数 = 字符串::查找(解码, ":");
+    如果 (冒号 <= 0) { 返回 ("", ""); }
+    返回 (百分号解码(字符串::子串(解码, 0, 冒号)), 百分号解码(字符串::子串从位置(解码, 冒号 + 1)));
+}
+
+函数 OAuth查客户端(库: 整数, 客户端ID: 字符串) : 整数 {
+    初始化MCPOAuth表(库);
+    如果 (客户端ID.为空) { 返回 0; }
+    变量 查: 字符串 = 数据库.查询参数(
+        库,
+        "SELECT client_id, client_name, redirect_uris, client_secret_hash, token_endpoint_auth_method FROM oauth_clients WHERE client_id = ? LIMIT 1",
+        数据库.参数().加文本(客户端ID).文本()
+    );
+    变量 行组: 整数 = J.解码(查);
+    如果 (行组 <= 0) { 返回 0; }
+    如果 (J.数组长度(行组) == 0) {
+        J.删除(行组);
+        返回 0;
+    }
+    变量 行: 整数 = J.数组获取对象(行组, 0);
+    J.删除(行组);
+    返回 行;
+}
+
+函数 OAuth客户端含回调(客户端对象: 整数, 目标回调: 字符串) : 布尔 {
+    如果 (客户端对象 <= 0 或 目标回调.为空) { 返回 假; }
+    变量 组: 整数 = J.解码(J.获取字符串(客户端对象, "redirect_uris"));
+    如果 (组 <= 0) { 返回 假; }
+    延迟 J.删除(组);
+    变量 n: 整数 = J.数组长度(组);
+    对于 i 在 0..n {
+        如果 (J.数组获取字符串(组, i) == 目标回调) { 返回 真; }
+    }
+    返回 假;
+}
+
+函数 OAuth校验客户端密钥(客户端对象: 整数, 提交密钥: 字符串) : 布尔 {
+    如果 (客户端对象 <= 0) { 返回 假; }
+    变量 存哈希: 字符串 = J.获取字符串(客户端对象, "client_secret_hash");
+    如果 (存哈希.为空) { 返回 真; }
+    如果 (提交密钥.为空) { 返回 假; }
+    返回 OAuth摘要(提交密钥) == 存哈希;
+}
+
+函数 OAuthCSRF签名(随机数: 字符串, 客户端ID: 字符串, 回调地址: 字符串) : 字符串 {
+    变量 密: 字符串 = 如果 非 _MCPOAuth配置.Cookie密钥.为空 { _MCPOAuth配置.Cookie密钥 } 否则 { _MCPOAuth配置.哈希密钥 };
+    返回 加密.HMAC_SHA256(密, "oauth_csrf:" + 随机数 + ":" + 客户端ID + ":" + 回调地址);
+}
+
+// ── 1. RFC 9728 / RFC 8414 元数据 ────────────────────────────────
+
+函数 处理器_MCPOAuth资源元数据(上下文值: 上下文) : 响应 {
+    变量 源址: 字符串 = 推断公开源址(上下文值);
+    变量 路径: 字符串 = 如果 非 _MCPOAuth配置.资源路径.为空 { _MCPOAuth配置.资源路径 } 否则 { "/mcp" };
+    变量 范围: 字符串 = 如果 非 _MCPOAuth配置.默认范围.为空 { _MCPOAuth配置.默认范围 } 否则 { "mcp" };
+    变量 根: 整数 = J.创建对象();
+    延迟 J.删除(根);
+    J.设置字符串(根, "resource", 源址 + 路径);
+    J.设置字符串(根, "resource_name", _MCPOAuth配置.资源名称);
+
+    变量 授服组: 整数 = J.创建数组();
+    J.数组添加字符串(授服组, 源址);
+    J.设置数组(根, "authorization_servers", 授服组);
+    J.删除(授服组);
+
+    变量 范围组: 整数 = J.创建数组();
+    J.数组添加字符串(范围组, 范围);
+    J.设置数组(根, "scopes_supported", 范围组);
+    J.删除(范围组);
+
+    变量 载体组: 整数 = J.创建数组();
+    J.数组添加字符串(载体组, "header");
+    J.设置数组(根, "bearer_methods_supported", 载体组);
+    J.删除(载体组);
+
+    返回 JSON(J.转字符串(根));
+}
+
+函数 处理器_MCPOAuth授权元数据(上下文值: 上下文) : 响应 {
+    变量 源址: 字符串 = 推断公开源址(上下文值);
+    变量 范围: 字符串 = 如果 非 _MCPOAuth配置.默认范围.为空 { _MCPOAuth配置.默认范围 } 否则 { "mcp" };
+    变量 根: 整数 = J.创建对象();
+    延迟 J.删除(根);
+    J.设置字符串(根, "issuer", 源址);
+    J.设置字符串(根, "authorization_endpoint", 源址 + "/oauth/authorize");
+    J.设置字符串(根, "token_endpoint", 源址 + "/oauth/token");
+    J.设置字符串(根, "registration_endpoint", 源址 + "/oauth/register");
+
+    变量 响型: 整数 = J.创建数组();
+    J.数组添加字符串(响型, "code");
+    J.设置数组(根, "response_types_supported", 响型);
+    J.删除(响型);
+
+    变量 授型: 整数 = J.创建数组();
+    J.数组添加字符串(授型, "authorization_code");
+    J.数组添加字符串(授型, "refresh_token");
+    J.设置数组(根, "grant_types_supported", 授型);
+    J.删除(授型);
+
+    变量 挑法: 整数 = J.创建数组();
+    J.数组添加字符串(挑法, "S256");
+    J.设置数组(根, "code_challenge_methods_supported", 挑法);
+    J.删除(挑法);
+
+    变量 认法: 整数 = J.创建数组();
+    J.数组添加字符串(认法, "none");
+    J.数组添加字符串(认法, "client_secret_post");
+    J.数组添加字符串(认法, "client_secret_basic");
+    J.设置数组(根, "token_endpoint_auth_methods_supported", 认法);
+    J.删除(认法);
+
+    变量 范围组: 整数 = J.创建数组();
+    J.数组添加字符串(范围组, 范围);
+    J.设置数组(根, "scopes_supported", 范围组);
+    J.删除(范围组);
+
+    返回 JSON(J.转字符串(根));
+}
+
+// ── 2. RFC 7591 动态客户端注册 ───────────────────────────────────
+
+函数 处理器_MCPOAuth动态注册(上下文值: 上下文) : 响应 {
+    初始化MCPOAuth表(_MCPOAuth配置.库);
+    变量 体: 整数 = J.解码(请求主体(上下文值));
+    如果 (体 <= 0) {
+        返回 OAuth错误响应(400, "Bad Request", "invalid_client_metadata", "请求体须为合法 JSON");
+    }
+    延迟 J.删除(体);
+
+    变量 回调组: 整数 = J.获取数组(体, "redirect_uris");
+    如果 (回调组 <= 0 或 J.数组长度(回调组) == 0) {
+        如果 (回调组 > 0) { J.删除(回调组); }
+        返回 OAuth错误响应(400, "Bad Request", "invalid_redirect_uri", "redirect_uris 不能为空");
+    }
+    变量 合法回调: 整数 = J.创建数组();
+    延迟 J.删除(合法回调);
+    变量 n: 整数 = J.数组长度(回调组);
+    对于 i 在 0..n {
+        变量 u: 字符串 = J.数组获取字符串(回调组, i).去空白();
+        如果 (非 OAuth合法回调地址(u)) {
+            J.删除(回调组);
+            返回 OAuth错误响应(400, "Bad Request", "invalid_redirect_uri", "回调地址不合法（须为 https 或本机回环）：" + u);
+        }
+        J.数组添加字符串(合法回调, u);
+    }
+    J.删除(回调组);
+
+    变量 名称: 字符串 = J.获取字符串(体, "client_name").去空白();
+    如果 (名称.为空) { 名称 = "MCP Client"; }
+    变量 认证方式: 字符串 = J.获取字符串(体, "token_endpoint_auth_method").去空白();
+    如果 (认证方式.为空) { 认证方式 = "none"; }
+    如果 (认证方式 != "none" 且 认证方式 != "client_secret_post" 且 认证方式 != "client_secret_basic") {
+        认证方式 = "client_secret_post";
+    }
+
+    变量 客户端ID: 字符串 = "zt_cli_" + 随机.UUID().替换("-", "");
+    变量 明文密钥: 字符串 = "";
+    变量 密钥哈希: 字符串 = "";
+    如果 (认证方式 != "none") {
+        明文密钥 = "zt_sec_" + 随机.UUID().替换("-", "");
+        密钥哈希 = OAuth摘要(明文密钥);
+    }
+    变量 现秒: 整数 = 时间.当前毫秒() / 1000;
+    变量 回调JSON: 字符串 = J.转字符串(合法回调);
+
+    同步.加锁(_MCPOAuth锁);
+    数据库.执行参数(
+        _MCPOAuth配置.库,
+        "INSERT INTO oauth_clients (client_id, client_name, redirect_uris, client_secret_hash, token_endpoint_auth_method, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        数据库.参数().加文本(客户端ID).加文本(名称).加文本(回调JSON).加文本(密钥哈希).加文本(认证方式).加整数(现秒).文本()
+    );
+    同步.解锁(_MCPOAuth锁);
+
+    变量 根: 整数 = J.创建对象();
+    延迟 J.删除(根);
+    J.设置字符串(根, "client_id", 客户端ID);
+    J.设置整数(根, "client_id_issued_at", 现秒);
+    如果 (非 明文密钥.为空) {
+        J.设置字符串(根, "client_secret", 明文密钥);
+        J.设置整数(根, "client_secret_expires_at", 0);
+    }
+    J.设置字符串(根, "client_name", 名称);
+    J.设置数组(根, "redirect_uris", 合法回调);
+    J.设置字符串(根, "token_endpoint_auth_method", 认证方式);
+
+    变量 授型: 整数 = J.创建数组();
+    J.数组添加字符串(授型, "authorization_code");
+    J.数组添加字符串(授型, "refresh_token");
+    J.设置数组(根, "grant_types", 授型);
+    J.删除(授型);
+
+    变量 响型: 整数 = J.创建数组();
+    J.数组添加字符串(响型, "code");
+    J.设置数组(根, "response_types", 响型);
+    J.删除(响型);
+
+    变量 响: 响应 = 状态响应(201, "Created", "application/json; charset=utf-8", J.转字符串(根));
+    返回 设置响应头(响, "Cache-Control", "no-store");
+}
+
+// ── 3. 授权确认页与提交 ──────────────────────────────────────────
+
+函数 渲染MCPOAuth授权页(客户端名: 字符串, 已登录邮箱: 字符串, 已登录昵称: 字符串, 客户端ID: 字符串, 回调地址: 字符串, 范围: 字符串, 状态值: 字符串, 挑战码: 字符串, 挑战法: 字符串, 资源: 字符串, CSRF签: 字符串, 错误提示: 字符串) : 字符串 {
+    变量 错块: 字符串 = 如果 错误提示.为空 { "" } 否则 { "<div class=\"err\">" + OAuthHTML转义(错误提示) + "</div>" };
+    变量 账户块: 字符串 = 如果 非 已登录邮箱.为空 {
+        "<div class=\"acct\">已登录账户：<strong>" + OAuthHTML转义(已登录昵称) + "</strong>（" + OAuthHTML转义(已登录邮箱) + "）</div>"
+    } 否则 {
+        `<div class="field"><label>邮箱</label><input type="email" name="email" required autocomplete="username" placeholder="you@example.com"></div>
+<div class="field"><label>密码</label><input type="password" name="password" required autocomplete="current-password" placeholder="输入账户登录密码"></div>`
+    };
+    变量 权限项: 字符串 = "";
+    如果 (_MCPOAuth配置.权限说明.长度 > 0) {
+        对于 条 在 _MCPOAuth配置.权限说明 {
+            权限项 = 权限项 + "<li>" + OAuthHTML转义(条) + "</li>";
+        }
+    } 否则 {
+        权限项 = "<li>允许该应用通过 MCP 协议调用你的工具与数据</li><li>随时可在账户设置中撤销授权</li>";
+    }
+
+    返回 `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>授权访问 · ` + OAuthHTML转义(_MCPOAuth配置.资源名称) + `</title>
+<style>
+  body{margin:0;background:#f5f6f8;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}
+  .card{width:100%;max-width:420px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:28px;box-shadow:0 8px 24px rgba(15,23,42,.06)}
+  .badge{display:inline-block;font-size:12px;font-weight:600;color:#1d4ed8;background:#eff6ff;padding:4px 10px;border-radius:999px;margin-bottom:12px}
+  h1{margin:0 0 8px;font-size:20px;line-height:1.3}
+  .sub{margin:0 0 18px;font-size:14px;color:#4b5563;line-height:1.5}
+  .acct{background:#f9fafb;border:1px solid #e5e7eb;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:16px;color:#374151}
+  .perms{margin:0 0 18px;padding:12px 14px;background:#f9fafb;border-radius:10px;font-size:13px;color:#374151}
+  .perms ul{margin:6px 0 0;padding-left:18px;line-height:1.7}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:13px;font-weight:500;margin-bottom:4px;color:#374151}
+  .field input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:8px;font-size:14px}
+  .err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+  .actions{display:flex;gap:10px;margin-top:16px}
+  button{flex:1;padding:11px 14px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;border:none}
+  .approve{background:#111827;color:#fff}
+  .deny{background:#f3f4f6;color:#374151}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="badge">MCP OAuth 2.1</div>
+  <h1>授权「` + OAuthHTML转义(客户端名) + `」访问 ` + OAuthHTML转义(_MCPOAuth配置.资源名称) + `</h1>
+  <p class="sub">该应用请求通过 MCP 协议访问你的账户资源。</p>
+  ` + 错块 + `
+  <div class="perms">
+    <strong>授权权限（` + OAuthHTML转义(范围) + `）</strong>
+    <ul>` + 权限项 + `</ul>
+  </div>
+  <form method="POST" action="/oauth/authorize">
+    ` + 账户块 + `
+    <input type="hidden" name="client_id" value="` + OAuthHTML转义(客户端ID) + `">
+    <input type="hidden" name="redirect_uri" value="` + OAuthHTML转义(回调地址) + `">
+    <input type="hidden" name="scope" value="` + OAuthHTML转义(范围) + `">
+    <input type="hidden" name="state" value="` + OAuthHTML转义(状态值) + `">
+    <input type="hidden" name="code_challenge" value="` + OAuthHTML转义(挑战码) + `">
+    <input type="hidden" name="code_challenge_method" value="` + OAuthHTML转义(挑战法) + `">
+    <input type="hidden" name="resource" value="` + OAuthHTML转义(资源) + `">
+    <input type="hidden" name="csrf_token" value="` + OAuthHTML转义(CSRF签) + `">
+    <div class="actions">
+      <button type="submit" name="decision" value="deny" class="deny">拒绝</button>
+      <button type="submit" name="decision" value="approve" class="approve">同意授权</button>
+    </div>
+  </form>
+</div>
+</body>
+</html>`;
+}
+
+函数 处理器_MCPOAuth授权页(上下文值: 上下文) : 响应 {
+    初始化MCPOAuth表(_MCPOAuth配置.库);
+    变量 响应型: 字符串 = 查询参数(上下文值, "response_type").去空白();
+    变量 客户端ID: 字符串 = 查询参数(上下文值, "client_id").去空白();
+    变量 回调地址: 字符串 = 查询参数(上下文值, "redirect_uri").去空白();
+    变量 范围: 字符串 = 查询参数(上下文值, "scope").去空白();
+    变量 状态值: 字符串 = 查询参数(上下文值, "state").去空白();
+    变量 挑战码: 字符串 = 查询参数(上下文值, "code_challenge").去空白();
+    变量 挑战法: 字符串 = 查询参数(上下文值, "code_challenge_method").去空白();
+    变量 资源: 字符串 = 查询参数(上下文值, "resource").去空白();
+
+    如果 (范围.为空) { 范围 = 如果 非 _MCPOAuth配置.默认范围.为空 { _MCPOAuth配置.默认范围 } 否则 { "mcp" }; }
+    如果 (挑战法.为空) { 挑战法 = "S256"; }
+
+    变量 客户端: 整数 = OAuth查客户端(_MCPOAuth配置.库, 客户端ID);
+    如果 (客户端 <= 0) {
+        返回 OAuth错误响应(400, "Bad Request", "invalid_client", "未知的 client_id，请先通过 /oauth/register 注册");
+    }
+    延迟 J.删除(客户端);
+    如果 (非 OAuth客户端含回调(客户端, 回调地址)) {
+        返回 OAuth错误响应(400, "Bad Request", "invalid_redirect_uri", "redirect_uri 与注册列表不匹配");
+    }
+    如果 (响应型 != "code") {
+        变量 跳: 字符串 = OAuth追加回调参数(回调地址, "error", "unsupported_response_type");
+        如果 (非 状态值.为空) { 跳 = OAuth追加回调参数(跳, "state", 状态值); }
+        返回 重定向(跳);
+    }
+    如果 (挑战码.为空 或 挑战法 != "S256") {
+        变量 跳: 字符串 = OAuth追加回调参数(回调地址, "error", "invalid_request");
+        跳 = OAuth追加回调参数(跳, "error_description", "PKCE S256 code_challenge is required");
+        如果 (非 状态值.为空) { 跳 = OAuth追加回调参数(跳, "state", 状态值); }
+        返回 重定向(跳);
+    }
+
+    变量 客户端名: 字符串 = J.获取字符串(客户端, "client_name");
+    变量 邮箱: 字符串 = "";
+    变量 昵称: 字符串 = "";
+    变量 查用户: 函数(上下文): 字符串 = _MCPOAuth配置.查当前用户;
+    变量 用户文: 字符串 = 查用户(上下文值);
+    变量 用户: 整数 = 如果 非 用户文.为空 { J.解码(用户文) } 否则 { 0 };
+    如果 (用户 > 0) {
+        邮箱 = J.获取字符串(用户, "email");
+        昵称 = J.获取字符串(用户, "display_name");
+        J.删除(用户);
+    }
+
+    变量 随机数: 字符串 = 随机.UUID().替换("-", "");
+    变量 CSRF签: 字符串 = OAuthCSRF签名(随机数, 客户端ID, 回调地址);
+    变量 页面: 字符串 = 渲染MCPOAuth授权页(客户端名, 邮箱, 昵称, 客户端ID, 回调地址, 范围, 状态值, 挑战码, 挑战法, 资源, CSRF签, "");
+    变量 响: 响应 = HTML(页面);
+    响 = 设置响应头(响, "Cache-Control", "no-store");
+    返回 会话.设置签名Cookie(响, "zt_oauth_nonce", 随机数, _MCPOAuth配置.Cookie密钥);
+}
+
+函数 处理器_MCPOAuth授权提交(上下文值: 上下文) : 响应 {
+    初始化MCPOAuth表(_MCPOAuth配置.库);
+    变量 体对象: 整数 = J.解码(请求主体(上下文值));
+    如果 (体对象 > 0) { 延迟 J.删除(体对象); }
+
+    变量 客户端ID: 字符串 = OAuth读体参数(上下文值, 体对象, "client_id");
+    变量 回调地址: 字符串 = OAuth读体参数(上下文值, 体对象, "redirect_uri");
+    变量 范围: 字符串 = OAuth读体参数(上下文值, 体对象, "scope");
+    变量 状态值: 字符串 = OAuth读体参数(上下文值, 体对象, "state");
+    变量 挑战码: 字符串 = OAuth读体参数(上下文值, 体对象, "code_challenge");
+    变量 挑战法: 字符串 = OAuth读体参数(上下文值, 体对象, "code_challenge_method");
+    变量 资源: 字符串 = OAuth读体参数(上下文值, 体对象, "resource");
+    变量 决定: 字符串 = OAuth读体参数(上下文值, 体对象, "decision");
+    变量 CSRF签: 字符串 = OAuth读体参数(上下文值, 体对象, "csrf_token");
+    如果 (范围.为空) { 范围 = 如果 非 _MCPOAuth配置.默认范围.为空 { _MCPOAuth配置.默认范围 } 否则 { "mcp" }; }
+    如果 (挑战法.为空) { 挑战法 = "S256"; }
+
+    变量 客户端: 整数 = OAuth查客户端(_MCPOAuth配置.库, 客户端ID);
+    如果 (客户端 <= 0 或 非 OAuth客户端含回调(客户端, 回调地址)) {
+        如果 (客户端 > 0) { J.删除(客户端); }
+        返回 OAuth错误响应(400, "Bad Request", "invalid_request", "无效的 client_id 或 redirect_uri");
+    }
+    延迟 J.删除(客户端);
+    变量 客户端名: 字符串 = J.获取字符串(客户端, "client_name");
+
+    变量 随机数: 字符串 = 会话.读签名Cookie(上下文值, "zt_oauth_nonce", _MCPOAuth配置.Cookie密钥);
+    如果 (随机数.为空 或 CSRF签 != OAuthCSRF签名(随机数, 客户端ID, 回调地址)) {
+        变量 新随: 字符串 = 随机.UUID().替换("-", "");
+        变量 新签: 字符串 = OAuthCSRF签名(新随, 客户端ID, 回调地址);
+        变量 页: 字符串 = 渲染MCPOAuth授权页(客户端名, "", "", 客户端ID, 回调地址, 范围, 状态值, 挑战码, 挑战法, 资源, 新签, "授权会话已过期，请重新确认");
+        返回 会话.设置签名Cookie(状态响应(400, "Bad Request", "text/html; charset=utf-8", 页), "zt_oauth_nonce", 新随, _MCPOAuth配置.Cookie密钥);
+    }
+
+    如果 (决定 == "deny") {
+        变量 跳: 字符串 = OAuth追加回调参数(回调地址, "error", "access_denied");
+        如果 (非 状态值.为空) { 跳 = OAuth追加回调参数(跳, "state", 状态值); }
+        返回 重定向(跳);
+    }
+    如果 (挑战码.为空 或 挑战法 != "S256") {
+        变量 跳: 字符串 = OAuth追加回调参数(回调地址, "error", "invalid_request");
+        如果 (非 状态值.为空) { 跳 = OAuth追加回调参数(跳, "state", 状态值); }
+        返回 重定向(跳);
+    }
+
+    变量 用户ID: 整数 = 0;
+    变量 新设登录Cookie: 布尔 = 假;
+    变量 查用户: 函数(上下文): 字符串 = _MCPOAuth配置.查当前用户;
+    变量 已登文: 字符串 = 查用户(上下文值);
+    变量 已登: 整数 = 如果 非 已登文.为空 { J.解码(已登文) } 否则 { 0 };
+    如果 (已登 > 0) {
+        用户ID = J.获取整数(已登, "id");
+        J.删除(已登);
+    } 否则 {
+        变量 邮箱: 字符串 = OAuth读体参数(上下文值, 体对象, "email");
+        变量 密码: 字符串 = OAuth读体参数(上下文值, 体对象, "password");
+        变量 验登: 函数(字符串, 字符串): 字符串 = _MCPOAuth配置.校验登录;
+        变量 登文: 字符串 = 验登(邮箱, 密码);
+        变量 登果: 整数 = 如果 非 登文.为空 { J.解码(登文) } 否则 { 0 };
+        如果 (登果 > 0 且 J.获取布尔(登果, "ok") == 1) {
+            变量 户: 整数 = J.获取对象(登果, "user");
+            如果 (户 > 0) {
+                用户ID = J.获取整数(户, "id");
+                J.删除(户);
+            } 否则 {
+                用户ID = J.获取整数(登果, "id");
+            }
+            如果 (用户ID > 0) { 新设登录Cookie = 真; }
+        }
+        如果 (登果 > 0) { J.删除(登果); }
+    }
+
+    如果 (用户ID <= 0) {
+        变量 新随: 字符串 = 随机.UUID().替换("-", "");
+        变量 新签: 字符串 = OAuthCSRF签名(新随, 客户端ID, 回调地址);
+        变量 页: 字符串 = 渲染MCPOAuth授权页(客户端名, "", "", 客户端ID, 回调地址, 范围, 状态值, 挑战码, 挑战法, 资源, 新签, "邮箱或密码不正确，请重试");
+        返回 会话.设置签名Cookie(状态响应(401, "Unauthorized", "text/html; charset=utf-8", 页), "zt_oauth_nonce", 新随, _MCPOAuth配置.Cookie密钥);
+    }
+
+    变量 授权码: 字符串 = "zt_code_" + 随机.UUID().替换("-", "");
+    变量 过期毫秒: 整数 = 时间.当前毫秒() + 300000;
+    同步.加锁(_MCPOAuth锁);
+    数据库.执行参数(
+        _MCPOAuth配置.库,
+        "INSERT INTO oauth_codes (code_hash, user_id, client_id, redirect_uri, code_challenge, code_challenge_method, scope, resource, expires_at, used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)",
+        数据库.参数().加文本(OAuth摘要(授权码)).加整数(用户ID).加文本(客户端ID).加文本(回调地址).加文本(挑战码).加文本(挑战法).加文本(范围).加文本(资源).加整数(过期毫秒).文本()
+    );
+    同步.解锁(_MCPOAuth锁);
+
+    变量 跳: 字符串 = OAuth追加回调参数(回调地址, "code", 授权码);
+    如果 (非 状态值.为空) { 跳 = OAuth追加回调参数(跳, "state", 状态值); }
+    变量 响: 响应 = 重定向(跳);
+    响 = 会话.删除Cookie(响, "zt_oauth_nonce");
+    如果 (新设登录Cookie 且 非 _MCPOAuth配置.登录Cookie名.为空) {
+        响 = 会话.设置签名Cookie(响, _MCPOAuth配置.登录Cookie名, 整数转字符串(用户ID), _MCPOAuth配置.Cookie密钥);
+    }
+    返回 响;
+}
+
+// ── 4. 令牌端点（POST /oauth/token）───────────────────────────────
+
+函数 处理器_MCPOAuth换令牌(上下文值: 上下文) : 响应 {
+    初始化MCPOAuth表(_MCPOAuth配置.库);
+    变量 体对象: 整数 = J.解码(请求主体(上下文值));
+    如果 (体对象 > 0) { 延迟 J.删除(体对象); }
+
+    变量 授权类型: 字符串 = OAuth读体参数(上下文值, 体对象, "grant_type");
+    变量 (基础ID, 基础密) = OAuth提取Basic凭据(上下文值);
+    变量 客户端ID: 字符串 = 如果 非 基础ID.为空 { 基础ID } 否则 { OAuth读体参数(上下文值, 体对象, "client_id") };
+    变量 客户端密: 字符串 = 如果 非 基础密.为空 { 基础密 } 否则 { OAuth读体参数(上下文值, 体对象, "client_secret") };
+
+    如果 (客户端ID.为空) {
+        返回 OAuth错误响应(400, "Bad Request", "invalid_request", "缺少 client_id");
+    }
+    变量 客户端: 整数 = OAuth查客户端(_MCPOAuth配置.库, 客户端ID);
+    如果 (客户端 <= 0) {
+        返回 OAuth错误响应(401, "Unauthorized", "invalid_client", "未知的 client_id");
+    }
+    延迟 J.删除(客户端);
+    如果 (非 OAuth校验客户端密钥(客户端, 客户端密)) {
+        返回 OAuth错误响应(401, "Unauthorized", "invalid_client", "client_secret 校验失败");
+    }
+    变量 客户端名: 字符串 = J.获取字符串(客户端, "client_name");
+
+    如果 (授权类型 == "authorization_code") {
+        变量 授权码: 字符串 = OAuth读体参数(上下文值, 体对象, "code");
+        变量 回调地址: 字符串 = OAuth读体参数(上下文值, 体对象, "redirect_uri");
+        变量 校验码: 字符串 = OAuth读体参数(上下文值, 体对象, "code_verifier");
+        如果 (授权码.为空 或 回调地址.为空 或 校验码.为空) {
+            返回 OAuth错误响应(400, "Bad Request", "invalid_request", "缺少 code、redirect_uri 或 code_verifier");
+        }
+
+        变量 码哈希: 字符串 = OAuth摘要(授权码);
+        变量 现毫秒: 整数 = 时间.当前毫秒();
+
+        同步.加锁(_MCPOAuth锁);
+        变量 查: 字符串 = 数据库.查询参数(
+            _MCPOAuth配置.库,
+            "SELECT user_id, client_id, redirect_uri, code_challenge, code_challenge_method, scope, expires_at, used FROM oauth_codes WHERE code_hash = ? LIMIT 1",
+            数据库.参数().加文本(码哈希).文本()
+        );
+        变量 行组: 整数 = J.解码(查);
+        如果 (行组 <= 0 或 J.数组长度(行组) == 0) {
+            如果 (行组 > 0) { J.删除(行组); }
+            同步.解锁(_MCPOAuth锁);
+            返回 OAuth错误响应(400, "Bad Request", "invalid_grant", "授权码无效");
+        }
+        变量 行: 整数 = J.数组获取对象(行组, 0);
+        J.删除(行组);
+        变量 已用: 整数 = J.获取整数(行, "used");
+        变量 过期: 整数 = J.获取整数(行, "expires_at");
+        变量 录户: 整数 = J.获取整数(行, "user_id");
+        变量 录客: 字符串 = J.获取字符串(行, "client_id");
+        变量 录回: 字符串 = J.获取字符串(行, "redirect_uri");
+        变量 录挑: 字符串 = J.获取字符串(行, "code_challenge");
+        变量 录法: 字符串 = J.获取字符串(行, "code_challenge_method");
+        变量 录范: 字符串 = J.获取字符串(行, "scope");
+        J.删除(行);
+
+        数据库.执行参数(_MCPOAuth配置.库, "UPDATE oauth_codes SET used = 1 WHERE code_hash = ?", 数据库.参数().加文本(码哈希).文本());
+        同步.解锁(_MCPOAuth锁);
+
+        如果 (已用 != 0 或 现毫秒 > 过期 或 录客 != 客户端ID 或 录回 != 回调地址) {
+            返回 OAuth错误响应(400, "Bad Request", "invalid_grant", "授权码已使用、已过期或与客户端不匹配");
+        }
+        如果 (录法 != "S256" 或 计算PKCES256(校验码) != 录挑) {
+            返回 OAuth错误响应(400, "Bad Request", "invalid_grant", "PKCE code_verifier 校验失败");
+        }
+
+        变量 签发: 函数(整数, 字符串): 字符串 = _MCPOAuth配置.签发令牌;
+        变量 访问令牌: 字符串 = 签发(录户, 客户端名);
+        如果 (访问令牌.为空) {
+            返回 OAuth错误响应(500, "Internal Server Error", "server_error", "签发访问令牌失败");
+        }
+
+        变量 刷新令牌: 字符串 = "zt_rt_" + 随机.UUID().替换("-", "");
+        变量 刷新过期: 整数 = 现毫秒 + 7776000000;
+        同步.加锁(_MCPOAuth锁);
+        数据库.执行参数(
+            _MCPOAuth配置.库,
+            "INSERT INTO oauth_refresh_tokens (token_hash, user_id, client_id, client_name, scope, expires_at, revoked, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
+            数据库.参数().加文本(OAuth摘要(刷新令牌)).加整数(录户).加文本(客户端ID).加文本(客户端名).加文本(录范).加整数(刷新过期).加整数(现毫秒).文本()
+        );
+        同步.解锁(_MCPOAuth锁);
+
+        变量 出: 整数 = J.创建对象();
+        延迟 J.删除(出);
+        J.设置字符串(出, "access_token", 访问令牌);
+        J.设置字符串(出, "token_type", "Bearer");
+        J.设置整数(出, "expires_in", 2592000);
+        J.设置字符串(出, "refresh_token", 刷新令牌);
+        J.设置字符串(出, "scope", 录范);
+        变量 响: 响应 = JSON(J.转字符串(出));
+        响 = 设置响应头(响, "Cache-Control", "no-store");
+        返回 设置响应头(响, "Pragma", "no-cache");
+    }
+
+    如果 (授权类型 == "refresh_token") {
+        变量 刷新令牌: 字符串 = OAuth读体参数(上下文值, 体对象, "refresh_token");
+        如果 (刷新令牌.为空) {
+            返回 OAuth错误响应(400, "Bad Request", "invalid_request", "缺少 refresh_token");
+        }
+        变量 刷哈希: 字符串 = OAuth摘要(刷新令牌);
+        变量 现毫秒: 整数 = 时间.当前毫秒();
+
+        变量 查: 字符串 = 数据库.查询参数(
+            _MCPOAuth配置.库,
+            "SELECT user_id, client_id, client_name, scope, expires_at, revoked FROM oauth_refresh_tokens WHERE token_hash = ? LIMIT 1",
+            数据库.参数().加文本(刷哈希).文本()
+        );
+        变量 行组: 整数 = J.解码(查);
+        如果 (行组 <= 0 或 J.数组长度(行组) == 0) {
+            如果 (行组 > 0) { J.删除(行组); }
+            返回 OAuth错误响应(400, "Bad Request", "invalid_grant", "refresh_token 无效");
+        }
+        变量 行: 整数 = J.数组获取对象(行组, 0);
+        J.删除(行组);
+        变量 录户: 整数 = J.获取整数(行, "user_id");
+        变量 录客: 字符串 = J.获取字符串(行, "client_id");
+        变量 录名: 字符串 = J.获取字符串(行, "client_name");
+        变量 录范: 字符串 = J.获取字符串(行, "scope");
+        变量 过期: 整数 = J.获取整数(行, "expires_at");
+        变量 吊销: 整数 = J.获取整数(行, "revoked");
+        J.删除(行);
+
+        变量 验户: 函数(整数): 布尔 = _MCPOAuth配置.校验用户有效;
+        如果 (吊销 != 0 或 现毫秒 > 过期 或 录客 != 客户端ID 或 非 验户(录户)) {
+            返回 OAuth错误响应(400, "Bad Request", "invalid_grant", "refresh_token 已失效或用户已停用");
+        }
+
+        变量 签发: 函数(整数, 字符串): 字符串 = _MCPOAuth配置.签发令牌;
+        变量 访问令牌: 字符串 = 签发(录户, 录名);
+        如果 (访问令牌.为空) {
+            返回 OAuth错误响应(500, "Internal Server Error", "server_error", "签发访问令牌失败");
+        }
+
+        变量 出: 整数 = J.创建对象();
+        延迟 J.删除(出);
+        J.设置字符串(出, "access_token", 访问令牌);
+        J.设置字符串(出, "token_type", "Bearer");
+        J.设置整数(出, "expires_in", 2592000);
+        J.设置字符串(出, "refresh_token", 刷新令牌);
+        J.设置字符串(出, "scope", 录范);
+        变量 响: 响应 = JSON(J.转字符串(出));
+        响 = 设置响应头(响, "Cache-Control", "no-store");
+        返回 设置响应头(响, "Pragma", "no-cache");
+    }
+
+    返回 OAuth错误响应(400, "Bad Request", "unsupported_grant_type", "仅支持 authorization_code 与 refresh_token");
+}
+
+// ── 5. 一行挂载入口 ──────────────────────────────────────────────
+
+公开 函数 挂载MCPOAuth(应用值: 应用, 配置值: MCPOAuth配置) : 应用 {
+    变量 规范: MCPOAuth配置 = 配置值;
+    如果 (规范.哈希密钥.为空) { 规范.哈希密钥 = "qi-mcp-oauth-v1"; }
+    如果 (规范.资源名称.为空) { 规范.资源名称 = "MCP Server"; }
+    如果 (规范.资源路径.为空) { 规范.资源路径 = "/mcp"; }
+    如果 (规范.默认范围.为空) { 规范.默认范围 = "mcp"; }
+    _MCPOAuth配置 = 规范;
+    _MCPOAuth配置已设 = 1;
+    初始化MCPOAuth表(规范.库);
+
+    变量 路径: 字符串 = 规范.资源路径;
+    变量 新应用: 应用 = 应用值
+        .获取("/.well-known/oauth-protected-resource", 处理器_MCPOAuth资源元数据)
+        .获取("/.well-known/oauth-authorization-server", 处理器_MCPOAuth授权元数据)
+        .获取("/.well-known/openid-configuration", 处理器_MCPOAuth授权元数据)
+        .提交("/oauth/register", 处理器_MCPOAuth动态注册)
+        .获取("/oauth/authorize", 处理器_MCPOAuth授权页)
+        .提交("/oauth/authorize", 处理器_MCPOAuth授权提交)
+        .提交("/oauth/token", 处理器_MCPOAuth换令牌);
+    如果 (路径.开头是("/")) {
+        新应用 = 新应用.获取("/.well-known/oauth-protected-resource" + 路径, 处理器_MCPOAuth资源元数据);
+    }
+    返回 新应用;
+}

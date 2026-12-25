@@ -1,0 +1,152 @@
+// qi-web · 标准 MCP OAuth 2.1 全链路单元测试（RFC 9728 / RFC 8414 / RFC 7591 / PKCE S256 / Refresh）
+包 主程序;
+
+导入 测试::{运行用例, 摘要并退出, 断言相等, 断言相等整数, 断言包含, 临时路径};
+导入 标准库.数据库;
+导入 标准库.JSON 作为 J;
+导入 标准库.字符串;
+导入 标准库.文件 作为 文件;
+导入 Web;
+导入 Web.会话 作为 会话;
+
+变量 _测秘钥: 字符串 = "test-oauth-cookie-secret-2026";
+变量 _用户有效标志: 布尔 = 真;
+变量 _发令计数: 整数 = 0;
+
+函数 测_查用户(上下文值: Web.上下文) : 字符串 {
+    变量 uid: 字符串 = 会话.读签名Cookie(上下文值, "uid", _测秘钥);
+    如果 (uid == "42") {
+        返回 `{"id":42,"email":"leo@example.com","display_name":"Leo"}`;
+    }
+    返回 "";
+}
+
+函数 测_验登录(邮箱: 字符串, 密码: 字符串) : 字符串 {
+    如果 (邮箱 == "leo@example.com" 且 密码 == "secret123") {
+        返回 `{"ok":true,"user":{"id":42,"email":"leo@example.com","display_name":"Leo"}}`;
+    }
+    返回 `{"ok":false}`;
+}
+
+函数 测_户有效(用户ID: 整数) : 布尔 {
+    返回 用户ID == 42 且 _用户有效标志;
+}
+
+函数 测_签发(用户ID: 整数, 客户端名: 字符串) : 字符串 {
+    _发令计数 = _发令计数 + 1;
+    返回 "tok_" + 整数转字符串(用户ID) + "_" + 整数转字符串(_发令计数);
+}
+
+函数 测_MCPOAuth全链路() : 整数 {
+    变量 库路: 字符串 = 临时路径("qiweb_oauth", ".db");
+    延迟 { 变量 _ = 文件.删除(库路); }
+    变量 库: 整数 = 数据库.连接(库路);
+    延迟 数据库.关闭(库);
+
+    _用户有效标志 = 真;
+    _发令计数 = 0;
+
+    变量 应用值: Web.应用 = Web.创建应用()
+        .挂载MCPOAuth(新建 Web.MCPOAuth配置 {
+            库: 库,
+            Cookie密钥: _测秘钥,
+            哈希密钥: "test-oauth-hash",
+            资源名称: "Demo MCP",
+            资源路径: "/mcp",
+            默认范围: "mcp",
+            登录Cookie名: "uid",
+            权限说明: ["访问示例工具"],
+            查当前用户: 测_查用户,
+            校验登录: 测_验登录,
+            校验用户有效: 测_户有效,
+            签发令牌: 测_签发,
+        });
+
+    // 1. RFC 7636 Appendix B 标准向量校验
+    变量 校验码: 字符串 = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    变量 挑战码: 字符串 = Web.计算PKCES256(校验码);
+    断言相等(挑战码, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "PKCE S256 标准向量匹配");
+
+    // 2. 元数据发现（含代理头）
+    变量 代理头: 字符串 = "Host: mcp.example.com\r\nX-Forwarded-Proto: https";
+    变量 资元: Web.响应 = Web.处理请求(应用值, Web.创建请求带头部("GET", "/.well-known/oauth-protected-resource", "", 代理头, ""));
+    断言相等整数(资元.状态码, 200, "RFC 9728 返回 200");
+    断言包含(资元.主体, `"resource":"https://mcp.example.com/mcp"`, "资源 URL 正确");
+
+    变量 授元: Web.响应 = Web.处理请求(应用值, Web.创建请求带头部("GET", "/.well-known/oauth-authorization-server", "", 代理头, ""));
+    断言相等整数(授元.状态码, 200, "RFC 8414 返回 200");
+    断言包含(授元.主体, `"token_endpoint":"https://mcp.example.com/oauth/token"`, "token 端点正确");
+
+    // 3. 动态注册（带 client_secret_post）
+    变量 坏注: Web.响应 = Web.处理请求(应用值, Web.创建请求("POST", "/oauth/register", "", `{"client_name":"Bad","redirect_uris":["http://evil.com/cb"]}`));
+    断言相等整数(坏注.状态码, 400, "拒绝非 HTTPS 外网回调");
+
+    变量 注响: Web.响应 = Web.处理请求(应用值, Web.创建请求("POST", "/oauth/register", "", `{"client_name":"Google","redirect_uris":["https://gemini.google.com/cb"],"token_endpoint_auth_method":"client_secret_post"}`));
+    断言相等整数(注响.状态码, 201, "动态注册返回 201");
+    变量 注Obj: 整数 = J.解码(注响.主体);
+    变量 客ID: 字符串 = J.获取字符串(注Obj, "client_id");
+    变量 客密: 字符串 = J.获取字符串(注Obj, "client_secret");
+    J.删除(注Obj);
+    断言包含(客ID, "zt_cli_", "签发 client_id");
+    断言包含(客密, "zt_sec_", "签发 client_secret");
+
+    // 4. GET /oauth/authorize 未登录时显示内联登录表单
+    变量 回调: 字符串 = "https://gemini.google.com/cb";
+    变量 查: 字符串 = "response_type=code&client_id=" + 客ID + "&redirect_uri=" + Web.百分号编码(回调) + "&scope=mcp&state=s1&code_challenge=" + 挑战码 + "&code_challenge_method=S256";
+    变量 页响: Web.响应 = Web.处理请求(应用值, Web.创建请求("GET", "/oauth/authorize", 查, ""));
+    断言相等整数(页响.状态码, 200, "GET /oauth/authorize 返回 200");
+    断言包含(页响.主体, "Google", "展示客户端名称");
+    断言包含(页响.主体, `name="email"`, "未登录时展示内联邮箱密码输入框");
+
+    // 提取 csrf_token 与 zt_oauth_nonce Cookie
+    变量 标位: 整数 = 字符串::查找(页响.主体, `name="csrf_token" value="`);
+    变量 签尾: 字符串 = 字符串::子串从位置(页响.主体, 标位 + 25);
+    变量 签值: 字符串 = 字符串::子串(签尾, 0, 字符串::查找(签尾, `"`));
+    变量 随位: 整数 = 页响.头部.字节查找("zt_oauth_nonce=");
+    变量 随余: 字符串 = 字符串::子串从位置(页响.头部, 随位);
+    变量 随C: 字符串 = 字符串::子串(随余, 0, 随余.字节查找(";"));
+
+    // 5. POST /oauth/authorize 内联登录 + 授权同意 -> 302 带 code + 种 uid Cookie
+    变量 头: 字符串 = "Cookie: " + 随C + "\r\nContent-Type: application/x-www-form-urlencoded";
+    变量 体: 字符串 = "client_id=" + 客ID + "&redirect_uri=" + Web.百分号编码(回调) + "&scope=mcp&state=s1&code_challenge=" + 挑战码 + "&code_challenge_method=S256&csrf_token=" + 签值 + "&email=leo%40example.com&password=secret123&decision=approve";
+    变量 准响: Web.响应 = Web.处理请求(应用值, Web.创建请求带头部("POST", "/oauth/authorize", "", 头, 体));
+    断言相等整数(准响.状态码, 302, "内联登录同意授权返回 302");
+    断言包含(准响.头部, "code=zt_code_", "Location 含授权码");
+    断言包含(准响.头部, "uid=", "内联登录后写入签名登录 Cookie");
+
+    变量 码位: 整数 = 字符串::查找(准响.头部, "code=");
+    变量 码段: 字符串 = 字符串::子串从位置(准响.头部, 码位 + 5);
+    变量 授码: 字符串 = 字符串::子串(码段, 0, 字符串::查找(码段, "&"));
+
+    // 6. POST /oauth/token（缺 secret 被拒；正确 secret + PKCE 成功；重放被拒）
+    变量 缺密体: 字符串 = "grant_type=authorization_code&client_id=" + 客ID + "&code=" + 授码 + "&redirect_uri=" + Web.百分号编码(回调) + "&code_verifier=" + 校验码;
+    断言相等整数(Web.处理请求(应用值, Web.创建请求带头部("POST", "/oauth/token", "", "Content-Type: application/x-www-form-urlencoded", 缺密体)).状态码, 401, "缺少 client_secret 被拒");
+
+    变量 换体: 字符串 = 缺密体 + "&client_secret=" + 客密;
+    变量 换响: Web.响应 = Web.处理请求(应用值, Web.创建请求带头部("POST", "/oauth/token", "", "Content-Type: application/x-www-form-urlencoded", 换体));
+    断言相等整数(换响.状态码, 200, "换取令牌成功");
+    变量 令Obj: 整数 = J.解码(换响.主体);
+    变量 访令: 字符串 = J.获取字符串(令Obj, "access_token");
+    变量 刷令: 字符串 = J.获取字符串(令Obj, "refresh_token");
+    J.删除(令Obj);
+    断言相等(访令, "tok_42_1", "调用签发回调返回 access_token");
+    断言包含(刷令, "zt_rt_", "返回 refresh_token");
+
+    断言相等整数(Web.处理请求(应用值, Web.创建请求带头部("POST", "/oauth/token", "", "Content-Type: application/x-www-form-urlencoded", 换体)).状态码, 400, "重放授权码被拒");
+
+    // 7. refresh_token 刷新；停用用户后刷新被拒
+    变量 刷体: 字符串 = "grant_type=refresh_token&client_id=" + 客ID + "&client_secret=" + 客密 + "&refresh_token=" + 刷令;
+    变量 刷响: Web.响应 = Web.处理请求(应用值, Web.创建请求带头部("POST", "/oauth/token", "", "Content-Type: application/x-www-form-urlencoded", 刷体));
+    断言相等整数(刷响.状态码, 200, "refresh_token 刷新成功");
+    断言包含(刷响.主体, "tok_42_2", "签发新令牌");
+
+    _用户有效标志 = 假;
+    断言相等整数(Web.处理请求(应用值, Web.创建请求带头部("POST", "/oauth/token", "", "Content-Type: application/x-www-form-urlencoded", 刷体)).状态码, 400, "停用用户后 refresh_token 被拒");
+
+    返回 0;
+}
+
+函数 入口() {
+    运行用例("MCPOAuth 2.1 全链路", 测_MCPOAuth全链路);
+    摘要并退出();
+}
