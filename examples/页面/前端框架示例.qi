@@ -26,7 +26,7 @@
   </div>
   <div style="margin-top:12px" q-component="summary-bar" :total="items.length"></div>
 </main>`,
-        "Qi.component('summary-bar', (props) => Qi.html`<div class=\"qi-muted\">当前待办总数：<strong class=\"qi-num\">${() => props.total}</strong></div>`);\n"
+        "Qi.component('summary-bar', (props) => Qi.html`<div class=\"qi-muted\">当前待办总数：<strong class=\"qi-num\">\${() => props.total}</strong></div>`);\n"
         + "Qi.scope('todoApp', () => ({\n"
         + "  draft: '',\n"
         + "  items: [{ id: 1, title: '体验 qi-web 零 Node 单文件前端框架' }],\n"
