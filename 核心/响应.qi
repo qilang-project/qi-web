@@ -49,6 +49,25 @@
     返回 JSON(文);
 }
 
+// HTTP 状态码 → 标准原因短语
+公开 函数 HTTP状态文本(状态码: 整数) : 字符串 {
+    匹配 状态码 {
+        400 => { 返回 "Bad Request"; }
+        401 => { 返回 "Unauthorized"; }
+        403 => { 返回 "Forbidden"; }
+        404 => { 返回 "Not Found"; }
+        408 => { 返回 "Request Timeout"; }
+        409 => { 返回 "Conflict"; }
+        415 => { 返回 "Unsupported Media Type"; }
+        422 => { 返回 "Unprocessable Entity"; }
+        429 => { 返回 "Too Many Requests"; }
+        500 => { 返回 "Internal Server Error"; }
+        501 => { 返回 "Not Implemented"; }
+        503 => { 返回 "Service Unavailable"; }
+        _ => { 返回 "Error"; }
+    }
+}
+
 // 通用状态响应。需要非 200 HTTP 语义时优先使用这组函数，避免返回
 // 文本("unauth") / 文本("forbidden") 导致客户端收到错误的 200 状态。
 公开 函数 状态响应(状态码: 整数, 状态文本: 字符串, 内容类型: 字符串, 内容: 字符串) : 响应 {

@@ -27,6 +27,7 @@
 
 导入 标准库.字符串;
 导入 标准库.JSON 作为 J;
+导入 Web.响应::{HTTP状态文本};
 
 // 错误串前缀（内部约定；处理函数经 RPC错误 生成，不要依赖字面量）
 函数 RPC错误前缀() : 字符串 {
@@ -117,18 +118,4 @@
     如果 (字符串::等于(错误码, "unavailable") == 1) { 返回 503; }
     // internal / unknown / data_loss / 未识别 → 500
     返回 500;
-}
-
-函数 HTTP状态文本(状态码: 整数) : 字符串 {
-    如果 (状态码 == 400) { 返回 "Bad Request"; }
-    如果 (状态码 == 401) { 返回 "Unauthorized"; }
-    如果 (状态码 == 403) { 返回 "Forbidden"; }
-    如果 (状态码 == 404) { 返回 "Not Found"; }
-    如果 (状态码 == 408) { 返回 "Request Timeout"; }
-    如果 (状态码 == 409) { 返回 "Conflict"; }
-    如果 (状态码 == 415) { 返回 "Unsupported Media Type"; }
-    如果 (状态码 == 429) { 返回 "Too Many Requests"; }
-    如果 (状态码 == 501) { 返回 "Not Implemented"; }
-    如果 (状态码 == 503) { 返回 "Service Unavailable"; }
-    返回 "Internal Server Error";
 }
