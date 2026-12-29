@@ -978,6 +978,21 @@ API：
 - **写错就报错退出（退出码 2）**：不认识的选项或命令、不是数字的端口、找不到或格式不对的配置文件
 - 测试里用 `.解析(["--端口", "1"])`，问题写在 `.错误`，不打印也不退出
 
+## 组件化与视图拆分（QiUI 0.4+，零 Node 构建）
+
+中大型 SPA 无需引入 Vite/Webpack，直接用原生 HTML 与内置 Web Components 模块化拆分：
+
+- **服务端零延迟拼装（`<!--#include file="views/xxx.html"-->`）**：`托管单页应用` 自动展开入口 HTML 中的 `<!--#include file="..."-->`（最多 8 层嵌套，防 `..` 路径穿越，首屏零额外请求，与 `启用骨架屏` / 热重载 / 版本检查自动联动）；也可直接调 `展开页面片段(原文HTML, 根目录)`。
+- **客户端按需加载（`q-include`）**：`<div q-include="/static/views/admin.html" q-include-skeleton="card"></div>` 或 `:q-include="activeView"`，内置内存缓存（`Qi.preloadInclude` / `Qi.clearIncludeCache`），加载后自动绑定父 `q-scope` 并注册片段内的声明式组件。
+- **声明式 HTML 组件（`<template q-define>`）**：
+  ```html
+  <template q-define="app-metric" q-props="label,value">
+    <div class="card"><span q-text="label"></span><strong q-text="value"></strong><slot></slot></div>
+  </template>
+  <app-metric label="净资产" :value="fmtCash(total)"></app-metric>
+  ```
+- **13 个开箱即用现代组件**（Light DOM，亮/暗主题与移动端自适应）：`<qi-card>`、`<qi-badge>`、`<qi-modal size="sm|md|lg|xl">`、`<qi-tabs>`、`<qi-segmented>`、`<qi-kpi-group>` + `<qi-kpi>`、`<qi-popover>`、`<qi-drawer>`、`<qi-select searchable>`、`<qi-empty>`、`<qi-theme-toggle>`、`<qi-agent-message>`、`<qi-skeleton>`。
+
 ## 骨架屏选项（骨架屏.qi）
 
 支持首屏防白屏、局部组件与 LiveView 服务端占位三层配合，自动适配亮/暗主题与 `prefers-reduced-motion`：

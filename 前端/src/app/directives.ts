@@ -14,16 +14,51 @@
  *   q-ref="name"                              注册 DOM 引用到 $refs.name
  *   q-link="/path"                            声明式路由跳转
  *   q-component="name"                        挂载已注册的 qi.component(...)，可将 :prop 传入组件
+ *   q-include="/static/views/foo.html"        异步加载 HTML 片段并绑定当前作用域（支持 :q-include 动态路径与缓存）
  *   q-skeleton="expr"                         表达式为真时原地呈现骨架屏态（保留尺寸防抖动）
  *   q-cloak                                   挂载后自动移除，防闪屏
  */
 import { batch, createRoot, effect, isSignal, onCleanup, store, type CleanupFn, type Disposer } from './signals';
-import { getScopeFactory, isDefinedElement, mountComponent, type QiCustomElement } from './component';
+import {
+  getScopeFactory,
+  isDefinedElement,
+  mountComponent,
+  registerDeclarativeTemplateBinder,
+  scanDeclarativeTemplates,
+  type QiCustomElement,
+} from './component';
 import { applyClassObject, applyStyleObject } from './template';
 import { api } from './protocol';
 import { toast } from './ui';
 import { getActiveRouter } from './router';
 import { autoHideBootSkeletonIfAllowed } from './skeleton';
+
+const includeHtmlCache = new Map<string, Promise<string>>();
+
+export function clearIncludeCache(url?: string): void {
+  if (url) includeHtmlCache.delete(url);
+  else includeHtmlCache.clear();
+}
+
+export function fetchIncludeHtml(url: string, noCache = false): Promise<string> {
+  if (!noCache) {
+    const cached = includeHtmlCache.get(url);
+    if (cached) return cached;
+  }
+  const promise = fetch(url, { credentials: 'same-origin' }).then((res) => {
+    if (!res.ok) throw new Error('HTTP ' + res.status + ' loading ' + url);
+    return res.text();
+  });
+  if (!noCache) {
+    includeHtmlCache.set(url, promise);
+    promise.catch(() => { includeHtmlCache.delete(url); });
+  }
+  return promise;
+}
+
+export function preloadInclude(url: string): Promise<string> {
+  return fetchIncludeHtml(url, false);
+}
 
 interface EvalCtx {
   state: Record<string, unknown>;
@@ -542,9 +577,102 @@ function bindComponentHost(el: Element, compName: string, ctx: EvalCtx): void {
   el.appendChild(mountComponent(compName, props, el, { default: slotDefault, named: slotNamed }));
 }
 
-function walkElement(el: Element, ctx: EvalCtx): void {
+function bindIncludeHost(el: Element, rawUrl: string, dynamic: boolean, ctx: EvalCtx): void {
+  const noCache = el.hasAttribute('q-include-nocache');
+  const skelVariant = (el.getAttribute('q-include-skeleton') || '').trim();
+  el.removeAttribute('q-include');
+  el.removeAttribute(':q-include');
+  el.removeAttribute('q-bind:q-include');
+
+  // 先绑定宿主自身其他指令（如 class / q-show / @qi:include-loaded）
+  for (const attr of Array.from(el.attributes)) {
+    const n = attr.name;
+    if (n === 'q-include-nocache' || n === 'q-include-skeleton') continue;
+    if (n.indexOf('q-') === 0 || n.charAt(0) === ':' || n.charAt(0) === '@') {
+      bindDirectiveAttr(el, n, attr.value, ctx);
+    }
+  }
+
+  let seq = 0;
+  let disposed = false;
+  let childDispose: Disposer | null = null;
+
+  const disposeChild = () => {
+    if (childDispose) {
+      childDispose();
+      childDispose = null;
+    }
+  };
+
+  const renderLoading = () => {
+    if (!skelVariant) return;
+    const sk = document.createElement('qi-skeleton');
+    sk.setAttribute('variant', skelVariant);
+    sk.setAttribute('loading', 'true');
+    el.textContent = '';
+    el.appendChild(sk);
+  };
+
+  const loadUrl = (url: string) => {
+    const target = (url || '').trim();
+    const mySeq = ++seq;
+    disposeChild();
+    if (!target) {
+      el.textContent = '';
+      return;
+    }
+    el.setAttribute('data-qi-include-state', 'loading');
+    renderLoading();
+    fetchIncludeHtml(target, noCache).then(
+      (htmlText) => {
+        if (disposed || mySeq !== seq) return;
+        const tpl = document.createElement('template');
+        tpl.innerHTML = htmlText;
+        scanDeclarativeTemplates(tpl.content);
+        el.textContent = '';
+        el.appendChild(tpl.content);
+        el.setAttribute('data-qi-include-state', 'loaded');
+        createRoot((d) => {
+          childDispose = d;
+          walkChildren(el, ctx);
+        });
+        try {
+          el.dispatchEvent(new CustomEvent('qi:include-loaded', { detail: { url: target }, bubbles: true }));
+        } catch { /* ignore */ }
+      },
+      (err) => {
+        if (disposed || mySeq !== seq) return;
+        el.setAttribute('data-qi-include-state', 'error');
+        console.error('[QiUI] q-include error: ' + target, err);
+        try {
+          el.dispatchEvent(new CustomEvent('qi:include-error', { detail: { url: target, error: err }, bubbles: true }));
+        } catch { /* ignore */ }
+      },
+    );
+  };
+
+  if (dynamic) {
+    effect(() => {
+      const v = evalExpression(rawUrl, ctx, el);
+      const val = isSignal(v) ? v() : v;
+      loadUrl(val === null || val === undefined ? '' : String(val));
+    });
+  } else {
+    loadUrl(rawUrl);
+  }
+
+  onCleanup(() => {
+    disposed = true;
+    seq++;
+    disposeChild();
+  });
+}
+
+function walkElement(el: Element, ctx: EvalCtx, skipNodes?: Set<Node>): void {
+  if (skipNodes && skipNodes.has(el)) return;
   if (el.hasAttribute('q-ignore')) return;
   if (el.hasAttribute('q-cloak')) el.removeAttribute('q-cloak');
+  if (el.tagName === 'TEMPLATE' && el.hasAttribute('q-define')) return;
 
   // 嵌套子作用域独立挂载
   if (el.hasAttribute('q-scope')) {
@@ -567,13 +695,24 @@ function walkElement(el: Element, ctx: EvalCtx): void {
   const refName = el.getAttribute('q-ref');
   if (refName) ctx.refs[refName] = el;
 
+  // 声明式外部 HTML 片段加载（q-include="..." 或 :q-include="expr"）
+  if (el.hasAttribute('q-include')) {
+    bindIncludeHost(el, el.getAttribute('q-include') || '', false, ctx);
+    return;
+  }
+  if (el.hasAttribute(':q-include') || el.hasAttribute('q-bind:q-include')) {
+    const expr = el.getAttribute(':q-include') || el.getAttribute('q-bind:q-include') || '';
+    bindIncludeHost(el, expr, true, ctx);
+    return;
+  }
+
   const compName = el.getAttribute('q-component');
   if (compName) {
     bindComponentHost(el, compName, ctx);
     return;
   }
 
-  // 自定义元素（Qi.define）先确保在脱离文档的 Fragment 中（q-for / q-if）已完成升级，
+  // 自定义元素（Qi.define / <template q-define>）先确保在脱离文档的 Fragment 中（q-for / q-if）已完成升级，
   // 再绑定宿主指令（含 :prop / @event）；仅对父模板传入的 slot 子节点继续递归绑定
   const isCustom = isDefinedElement(el.tagName);
   if (
@@ -592,22 +731,36 @@ function walkElement(el: Element, ctx: EvalCtx): void {
   }
 
   if (!isCustom) {
-    walkChildren(el, ctx);
+    walkChildren(el, ctx, skipNodes);
   } else {
-    // 仅绑定用户通过插槽透传进来的子节点上的 q-* 指令（不重复遍历组件内部模板）
-    const slotted = Array.from(el.querySelectorAll('[q-text],[q-html],[q-show],[q-if],[q-for],[q-model],[q-ref],[q-skeleton]'));
-    for (const child of slotted) {
-      walkElement(child, ctx);
+    // 精准绑定用户通过插槽透传进来的子节点（支持完整指令集含 @click/:class/q-for/q-if，绝不侵入组件内部 DOM）
+    const ce = el as QiCustomElement;
+    if (ce.__qiConnected) {
+      const slotRoots = ce.__qiSlotRoots;
+      if (Array.isArray(slotRoots) && slotRoots.length > 0) {
+        for (const n of slotRoots) {
+          if (n.nodeType === 1) walkElement(n as Element, ctx, skipNodes);
+        }
+      }
+    } else {
+      // 处于脱离文档的 Fragment（如 q-for / q-if）中尚未触发 connectedCallback，当前直接子节点即为原始插槽节点
+      walkChildren(el, ctx, skipNodes);
     }
   }
 }
 
-function walkChildren(node: ParentNode, ctx: EvalCtx): void {
+function walkChildren(node: ParentNode, ctx: EvalCtx, skipNodes?: Set<Node>): void {
   const children = Array.from(node.children);
   for (const child of children) {
-    walkElement(child, ctx);
+    walkElement(child, ctx, skipNodes);
   }
 }
+
+// 注册给 component.ts 使用，令 <template q-define> 与 Qi.defineTemplate 复用到完整 q-* 指令引擎
+registerDeclarativeTemplateBinder((root, state, skipNodes) => {
+  const ctx: EvalCtx = { state, locals: {}, refs: {} };
+  walkChildren(root, ctx, skipNodes);
+});
 
 function mountScopeElement(el: Element, parentCtx?: EvalCtx): Disposer {
   const rawScope = (el.getAttribute('q-scope') || '').trim();
@@ -680,6 +833,10 @@ function mountScopeElement(el: Element, parentCtx?: EvalCtx): Disposer {
 export function mount(root: Element | string | null = document.body, data?: Record<string, unknown>): Disposer {
   const el = typeof root === 'string' ? document.querySelector(root) : root;
   if (!el) return () => {};
+
+  // 先扫描并注册 <template q-define="..."> 声明式组件，确保后续自定义标签立即升级
+  scanDeclarativeTemplates(document);
+  if (el !== document.body) scanDeclarativeTemplates(el);
 
   if (data) {
     let dispose: Disposer = () => {};

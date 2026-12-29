@@ -1,10 +1,18 @@
 /**
- * QiUI 开箱即用基础组件集（Light DOM Web Components —— 完整继承并可被 Tailwind CSS 覆写）：
- *   <qi-card title="..." subtitle="...">  带 header / 默认 / footer 具名插槽的卡片
- *   <qi-badge variant="accent|ok|warn|danger|plain">  语义标签
- *   <qi-modal :open="show" title="..." @close="show = false">  支持 Esc 与遮罩关闭的弹窗
- *   <qi-tabs :value="tab" :items="[{id,label}]" @change="tab = $event.detail">  标签页切换栏
- *   <qi-skeleton :loading="busy" variant="text|rect|circle|card|kpi|table|list|chart">  骨架屏占位/加载包裹组件
+ * QiUI 开箱即用基础组件集（Light DOM Web Components —— 完整继承并可被页面 CSS / Tailwind 覆写）：
+ *   <qi-card title="..." subtitle="...">                     带 header / 默认 / footer 具名插槽的卡片
+ *   <qi-badge variant="neutral|plain|accent|ok|warn|danger|solid"> 语义徽章标签
+ *   <qi-modal :open="show" title="..." size="sm|md|lg|xl" @close="..."> 弹窗（Esc/遮罩/移动端底部抽屉）
+ *   <qi-tabs :value="tab" :items="[{id,label}]" @change="...">          标签页切换栏
+ *   <qi-segmented :value="val" :items="[{id,label,badge?}]" @change="..."> 分段切换控件
+ *   <qi-kpi-group :cols="4"> + <qi-kpi label="..." :value="..." :sub="..." :tone="up|down|neutral"> 细线指标条
+ *   <qi-popover :open="show" align="right|left|top-left|top-right">     点击弹层菜单（自动点外/Esc 关闭）
+ *   <qi-drawer :open="show" side="right|left|bottom" width="420px" title="..."> 侧边/底部抽屉
+ *   <qi-select :value="val" :options="[{value,label}]" :searchable="false" @change="..."> 自定义下拉框
+ *   <qi-empty title="..." description="...">                 空状态占位（支持 icon 与默认操作插槽）
+ *   <qi-theme-toggle compact>                                亮/暗主题切换按钮
+ *   <qi-agent-message ...>                                   AI 思考/工具调用与渐进 Markdown 正文
+ *   <qi-skeleton :loading="busy" variant="text|rect|circle|card|kpi|table|list|chart"> 骨架屏占位/包裹组件
  */
 import { define } from './component';
 import { each, html } from './template';
@@ -44,44 +52,40 @@ export function registerBuiltinComponents(): void {
 
   // 2. <qi-badge>
   define<{ variant?: string }>('qi-badge', (props) => html`<span class=${() => {
-    const v = String(props.variant || 'accent');
-    return 'qi-badge' + (v === 'ok' ? ' ok' : v === 'plain' ? ' plain' : v === 'solid' ? ' solid' : '');
-  }} style=${() => {
-    const v = String(props.variant || '');
-    if (v === 'danger') return { background: 'var(--qi-danger-soft)', color: 'var(--qi-danger)' };
-    if (v === 'warn') return { background: '#fef3c7', color: '#b45309' };
-    return {};
+    const v = String(props.variant || 'accent').trim().toLowerCase();
+    const cls = v === 'ok' || v === 'plain' || v === 'solid' || v === 'warn' || v === 'danger' || v === 'neutral'
+      ? (' ' + v)
+      : '';
+    return 'qi-badge' + cls;
   }}><slot></slot></span>`);
 
   // 3. <qi-modal>
-  define<{ open?: boolean; title?: string }>('qi-modal', (props, { emit, onCleanup, slots }) => {
+  define<{ open?: boolean; title?: string; size?: string }>('qi-modal', (props, { emit, onCleanup, slots }) => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === 'Escape' && props.open) emit('close');
     };
     window.addEventListener('keydown', onKey);
     onCleanup(() => window.removeEventListener('keydown', onKey));
 
+    const maxWidth = () => {
+      const s = String(props.size || 'md').trim().toLowerCase();
+      if (s === 'sm') return '420px';
+      if (s === 'lg') return '720px';
+      if (s === 'xl') return '920px';
+      return '540px';
+    };
+
     return html`
       <div class="qi-modal-backdrop"
-           style=${() => ({
-             display: props.open ? 'flex' : 'none',
-             position: 'fixed',
-             inset: '0',
-             zIndex: '100005',
-             alignItems: 'center',
-             justifyContent: 'center',
-             background: 'rgba(15,23,42,0.55)',
-             backdropFilter: 'blur(3px)',
-             padding: '20px',
-           })}
+           style=${() => ({ display: props.open ? 'flex' : 'none' })}
            @click.self=${() => emit('close')}>
-        <div class="qi-panel" style="width:100%;max-width:520px;max-height:88vh;overflow:auto;">
-          <div class="qi-between" style="margin-bottom:12px">
-            <h3 style="margin:0;color:var(--qi-ink)">${() => props.title || ''}</h3>
-            <button type="button" class="ghost" style="padding:4px 10px;font-size:13px" @click=${() => emit('close')}>关闭</button>
+        <div class="qi-modal-card qi-panel" style=${() => ({ maxWidth: maxWidth() })} role="dialog" aria-modal="true">
+          <div class="qi-modal-head qi-between">
+            <h3 class="qi-modal-title">${() => props.title || ''}</h3>
+            <button type="button" class="ghost qi-modal-close" aria-label="关闭" @click=${() => emit('close')}>关闭</button>
           </div>
-          <div><slot></slot></div>
-          ${() => slots.has('footer') ? html`<div class="qi-row" style="justify-content:flex-end;margin-top:14px"><slot name="footer"></slot></div>` : null}
+          <div class="qi-modal-body"><slot></slot></div>
+          ${() => slots.has('footer') ? html`<div class="qi-modal-foot qi-row"><slot name="footer"></slot></div>` : null}
         </div>
       </div>
     `;
@@ -401,4 +405,278 @@ export function registerBuiltinComponents(): void {
       </div>
     `;
   });
+
+  // 8. <qi-segmented> 分段切换控件
+  define<{
+    value?: string;
+    items?: Array<{ id: string; label: string; badge?: string | number }>;
+    size?: string;
+  }>('qi-segmented', (props, { emit }) => html`
+    <div class=${() => 'qi-seg' + (props.size === 'sm' ? ' is-sm' : '')} role="tablist">
+      ${each(
+        () => (Array.isArray(props.items) ? props.items : []),
+        (it) => it.id,
+        (it) => html`
+          <button type="button"
+                  role="tab"
+                  aria-selected=${() => (props.value === it.id ? 'true' : 'false')}
+                  class=${() => 'qi-seg-btn' + (props.value === it.id ? ' is-active' : '')}
+                  @click=${() => emit('change', it.id)}>
+            <span>${it.label}</span>
+            ${it.badge !== undefined && it.badge !== null && it.badge !== ''
+              ? html`<span class="qi-seg-badge">${String(it.badge)}</span>`
+              : null}
+          </button>
+        `,
+      )}
+    </div>
+  `);
+
+  // 9. <qi-kpi-group> + <qi-kpi> 细线分隔的一体化指标条（自动适配桌面与移动端 2 列）
+  define<{ cols?: number | string }>('qi-kpi-group', (props) => html`
+    <div class="qi-kpi-group" style=${() => {
+      const n = Number(props.cols);
+      const cols = Number.isFinite(n) && n >= 1 && n <= 8 ? Math.floor(n) : 4;
+      return { '--qi-kpi-cols': String(cols) };
+    }}><slot></slot></div>
+  `);
+
+  define<{
+    label?: string;
+    value?: string | number;
+    sub?: string;
+    tone?: string;
+  }>('qi-kpi', (props, { slots }) => html`
+    <div class="qi-kpi-cell">
+      <div class="qi-kpi-top">
+        <span class="qi-kpi-label">${() => props.label || ''}</span>
+        ${() => (slots.has('action') ? html`<span class="qi-kpi-action"><slot name="action"></slot></span>` : null)}
+      </div>
+      <div class=${() => {
+        const t = String(props.tone || '').trim().toLowerCase();
+        return 'qi-kpi-val' + (t === 'up' || t === 'rise' ? ' is-up' : t === 'down' || t === 'fall' ? ' is-down' : t === 'ok' ? ' is-ok' : t === 'danger' ? ' is-danger' : '');
+      }}>${() => (props.value !== undefined && props.value !== null ? String(props.value) : '')}</div>
+      ${() => (props.sub ? html`<div class="qi-kpi-sub">${() => props.sub}</div>` : null)}
+      ${() => (slots.has() ? html`<div class="qi-kpi-extra"><slot></slot></div>` : null)}
+    </div>
+  `);
+
+  // 10. <qi-popover> 轻弹出菜单（支持 :open 受控与默认非受控切换，点外部或 Esc 自动关闭）
+  define<{ open?: boolean; align?: string }>('qi-popover', (props, { el, emit, onCleanup }) => {
+    const internalOpen = signal(false);
+    const isControlled = () => props.open !== undefined;
+    const isOpen = () => (isControlled() ? Boolean(props.open) : internalOpen());
+    const setOpen = (next: boolean) => {
+      if (!isControlled()) internalOpen(next);
+      emit('open-change', next);
+      if (!next) emit('close');
+    };
+
+    const onDocClick = (ev: MouseEvent) => {
+      if (!isOpen()) return;
+      if (el && ev.target instanceof Node && el.contains(ev.target)) return;
+      setOpen(false);
+    };
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && isOpen()) setOpen(false);
+    };
+    window.addEventListener('click', onDocClick);
+    window.addEventListener('keydown', onKey);
+    onCleanup(() => {
+      window.removeEventListener('click', onDocClick);
+      window.removeEventListener('keydown', onKey);
+    });
+
+    return html`
+      <div class="qi-pop-anchor">
+        <div class="qi-pop-trigger" @click=${(ev: Event) => { ev.stopPropagation(); setOpen(!isOpen()); }}>
+          <slot name="trigger"></slot>
+        </div>
+        <div class=${() => 'qi-pop-menu is-' + String(props.align || 'right').trim().toLowerCase()}
+             style=${() => ({ display: isOpen() ? 'flex' : 'none' })}
+             @click=${(ev: Event) => ev.stopPropagation()}>
+          <slot></slot>
+        </div>
+      </div>
+    `;
+  });
+
+  // 11. <qi-drawer> 侧边 / 底部抽屉
+  define<{ open?: boolean; side?: string; width?: string; title?: string }>('qi-drawer', (props, { emit, onCleanup, slots }) => {
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && props.open) emit('close');
+    };
+    window.addEventListener('keydown', onKey);
+    onCleanup(() => window.removeEventListener('keydown', onKey));
+
+    const side = () => {
+      const s = String(props.side || 'right').trim().toLowerCase();
+      return s === 'left' || s === 'bottom' ? s : 'right';
+    };
+
+    return html`
+      <div class=${() => 'qi-drawer-backdrop is-' + side()}
+           style=${() => ({ display: props.open ? 'flex' : 'none' })}
+           @click.self=${() => emit('close')}>
+        <aside class=${() => 'qi-drawer-panel is-' + side()}
+               style=${() => (side() === 'bottom' ? {} : { width: String(props.width || '420px') })}
+               role="dialog"
+               aria-modal="true">
+          <div class="qi-drawer-head">
+            <div class="qi-drawer-head-left">
+              ${() => (props.title ? html`<h3 class="qi-drawer-title">${() => props.title}</h3>` : null)}
+              <slot name="header"></slot>
+            </div>
+            <button type="button" class="ghost qi-modal-close" aria-label="关闭" @click=${() => emit('close')}>关闭</button>
+          </div>
+          <div class="qi-drawer-body"><slot></slot></div>
+          ${() => (slots.has('footer') ? html`<div class="qi-drawer-foot"><slot name="footer"></slot></div>` : null)}
+        </aside>
+      </div>
+    `;
+  });
+
+  // 12. <qi-select> 自定义现代下拉框（内缩 SVG 箭头、键盘导航、可选搜索、亮/暗双主题）
+  define<{
+    value?: string | number;
+    options?: Array<{ value: string | number; label: string; disabled?: boolean } | string>;
+    placeholder?: string;
+    searchable?: boolean | string;
+    disabled?: boolean | string;
+  }>('qi-select', (props, { el, emit, onCleanup }) => {
+    const open = signal(false);
+    const query = signal('');
+    const activeIdx = signal(-1);
+
+    const parseBool = (v: unknown): boolean => {
+      if (typeof v === 'string') {
+        const s = v.trim().toLowerCase();
+        return !(s === 'false' || s === '0' || s === 'no' || s === 'off');
+      }
+      return Boolean(v);
+    };
+
+    const normalized = () => {
+      const raw = Array.isArray(props.options) ? props.options : [];
+      return raw.map((it) =>
+        typeof it === 'string'
+          ? { value: it, label: it, disabled: false }
+          : { value: it.value, label: String(it.label ?? it.value ?? ''), disabled: Boolean(it.disabled) },
+      );
+    };
+
+    const filtered = () => {
+      const list = normalized();
+      const q = query().trim().toLowerCase();
+      if (!q) return list;
+      return list.filter((it) => it.label.toLowerCase().includes(q) || String(it.value).toLowerCase().includes(q));
+    };
+
+    const currentLabel = () => {
+      const cur = props.value;
+      const hit = normalized().find((it) => String(it.value) === String(cur));
+      return hit ? hit.label : '';
+    };
+
+    const selectOpt = (opt: { value: string | number; label: string; disabled?: boolean }) => {
+      if (opt.disabled) return;
+      open(false);
+      query('');
+      emit('change', opt.value);
+    };
+
+    const onDocClick = (ev: MouseEvent) => {
+      if (!open()) return;
+      if (el && ev.target instanceof Node && el.contains(ev.target)) return;
+      open(false);
+      query('');
+    };
+    window.addEventListener('click', onDocClick);
+    onCleanup(() => window.removeEventListener('click', onDocClick));
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (parseBool(props.disabled)) return;
+      const list = filtered();
+      if (ev.key === 'Escape') {
+        open(false);
+        query('');
+      } else if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        if (!open()) { open(true); activeIdx(0); return; }
+        activeIdx(list.length ? (activeIdx() + 1) % list.length : -1);
+      } else if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        if (!open()) { open(true); activeIdx(Math.max(0, list.length - 1)); return; }
+        activeIdx(list.length ? (activeIdx() - 1 + list.length) % list.length : -1);
+      } else if (ev.key === 'Enter' && open()) {
+        ev.preventDefault();
+        const idx = activeIdx();
+        if (idx >= 0 && idx < list.length) selectOpt(list[idx]);
+      }
+    };
+
+    return html`
+      <div class=${() => 'qi-select' + (open() ? ' is-open' : '') + (parseBool(props.disabled) ? ' is-disabled' : '')}
+           @keydown=${onKeyDown}>
+        <button type="button"
+                class="qi-select-trigger"
+                role="combobox"
+                aria-expanded=${() => (open() ? 'true' : 'false')}
+                disabled=${() => parseBool(props.disabled)}
+                @click=${(ev: Event) => {
+                  ev.stopPropagation();
+                  if (parseBool(props.disabled)) return;
+                  const next = !open();
+                  open(next);
+                  if (!next) query('');
+                }}>
+          <span class=${() => 'qi-select-value' + (currentLabel() ? '' : ' is-placeholder')}>
+            ${() => currentLabel() || String(props.placeholder || '请选择')}
+          </span>
+          <span class="qi-select-arrow" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+          </span>
+        </button>
+        <div class="qi-select-menu" style=${() => ({ display: open() ? 'flex' : 'none' })} @click=${(ev: Event) => ev.stopPropagation()}>
+          ${() => (parseBool(props.searchable) ? html`
+            <input type="text"
+                   class="qi-select-search"
+                   placeholder="搜索选项..."
+                   value=${() => query()}
+                   @input=${(ev: Event) => { query((ev.target as HTMLInputElement).value); activeIdx(0); }}>
+          ` : null)}
+          <div class="qi-select-list" role="listbox">
+            ${() => {
+              const list = filtered();
+              if (list.length === 0) return html`<div class="qi-select-empty">无匹配项</div>`;
+              return list.map((opt, idx) => {
+                const selected = String(opt.value) === String(props.value);
+                return html`
+                  <button type="button"
+                          role="option"
+                          aria-selected=${selected ? 'true' : 'false'}
+                          disabled=${Boolean(opt.disabled)}
+                          class=${'qi-select-opt' + (selected ? ' is-selected' : '') + (activeIdx() === idx ? ' is-active' : '')}
+                          @click=${() => selectOpt(opt)}>
+                    <span class="qi-select-opt-lbl">${opt.label}</span>
+                    ${selected ? html`<span class="qi-select-check" aria-hidden="true">✓</span>` : null}
+                  </button>
+                `;
+              });
+            }}
+          </div>
+        </div>
+      </div>
+    `;
+  });
+
+  // 13. <qi-empty> 极简空状态占位
+  define<{ title?: string; description?: string }>('qi-empty', (props, { slots }) => html`
+    <div class="qi-empty-box">
+      ${() => (slots.has('icon') ? html`<div class="qi-empty-icon"><slot name="icon"></slot></div>` : null)}
+      ${() => (props.title ? html`<div class="qi-empty-title">${() => props.title}</div>` : null)}
+      ${() => (props.description ? html`<div class="qi-empty-desc">${() => props.description}</div>` : null)}
+      ${() => (slots.has() ? html`<div class="qi-empty-actions"><slot></slot></div>` : null)}
+    </div>
+  `);
 }

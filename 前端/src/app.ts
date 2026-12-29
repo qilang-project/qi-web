@@ -22,9 +22,17 @@ import {
   untrack,
 } from './app/signals';
 import { each, html, isTemplate, render, svg, unsafeHtml } from './app/template';
-import { component, define, mountComponent, onMount, scope } from './app/component';
+import {
+  component,
+  define,
+  defineTemplate,
+  mountComponent,
+  onMount,
+  scanDeclarativeTemplates,
+  scope,
+} from './app/component';
 import { registerBuiltinComponents } from './app/builtins';
-import { mount } from './app/directives';
+import { clearIncludeCache, mount, preloadInclude } from './app/directives';
 import { ai, api, ApiError, createApi, live, liveSSE } from './app/protocol';
 import { createRouter } from './app/router';
 import { compressImage, confirm, createModal, injectAppStyle, toast } from './app/ui';
@@ -36,7 +44,7 @@ import { autoHideBootSkeletonIfAllowed, initBootSkeleton, skeleton } from './app
 import { qiRich } from './rich';
 
 export const Qi = {
-  version: '0.1.0',
+  version: '0.4.0',
 
   // 响应式内核
   signal,
@@ -50,7 +58,7 @@ export const Qi = {
   toRaw,
   isSignal,
 
-  // 模板组件轨（无构建 Tagged Template + 标准 Web Components）
+  // 模板组件轨（无构建 Tagged Template + 标准 Web Components + 声明式模板组件）
   html,
   svg,
   each,
@@ -59,12 +67,16 @@ export const Qi = {
   render,
   component,
   define,
+  defineTemplate,
+  scanDeclarativeTemplates,
   mountComponent,
   onMount,
 
-  // HTML 声明式指令轨
+  // HTML 声明式指令轨 & 片段加载
   scope,
   mount,
+  preloadInclude,
+  clearIncludeCache,
 
   // qi-web / qi-harness / qi-graph 协议原生层
   api,
@@ -111,6 +123,7 @@ function boot(): void {
   autoStartVersionCheck();
 
   const autoMount = () => {
+    scanDeclarativeTemplates(document);
     if (document.documentElement.hasAttribute('data-qi-manual')) return;
     if (document.querySelector('[q-scope]')) {
       mount(document.body);

@@ -506,6 +506,17 @@ declare namespace QiUI {
     component<P = Record<string, unknown>>(name: string, setup: ComponentSetup<P>): void;
     /** 定义标准 Light DOM Web Component（如 `<qi-price-chart>`，支持响应式 `:prop`、`@event` 与 `<slot>`）。 */
     define<P = Record<string, unknown>>(tagName: string, setup: ComponentSetup<P>): void;
+    /** 用纯 HTML 模板定义标准 Light DOM 自定义组件（无缝复用 q-* 指令与 `<slot>`）。 */
+    defineTemplate(
+      tagName: string,
+      template: HTMLTemplateElement | string,
+      options?: {
+        props?: string[];
+        setup?: (props: Record<string, unknown>, ctx: ComponentContext) => Record<string, unknown> | void;
+      },
+    ): void;
+    /** 扫描并注册容器内所有声明式 `<template q-define="my-tag" q-props="a,b">` 组件。 */
+    scanDeclarativeTemplates(root?: ParentNode): number;
     /** 以编程方式将已注册组件挂载到指定容器。 */
     mountComponent<P = Record<string, unknown>>(
       name: string,
@@ -515,11 +526,15 @@ declare namespace QiUI {
     /** 安排微任务挂载钩子。 */
     onMount(fn: () => void | CleanupFn): void;
 
-    // ── HTML 声明式指令轨 ──
+    // ── HTML 声明式指令轨 & 片段加载 ──
     /** 注册 HTML `q-scope="name"` 作用域工厂。 */
     scope(name: string, factory: ScopeFactory): void;
     /** 扫描并挂载指定根节点下的所有 `[q-scope]` 指令树（搭配 `<html data-qi-manual>` 使用）。 */
     mount(root?: Element | Document): Disposer;
+    /** 预加载并缓存 `q-include` 外部 HTML 片段。 */
+    preloadInclude(url: string): Promise<string>;
+    /** 清除指定或全部 `q-include` 内存缓存。 */
+    clearIncludeCache(url?: string): void;
 
     // ── 协议层 ──
     /** 默认 REST/JSON API 客户端实例。 */
@@ -581,17 +596,60 @@ declare namespace QiUI {
   }
 
   export interface QiBadgeElement extends QiCustomElement {
-    variant?: 'accent' | 'ok' | 'warn' | 'danger' | 'plain' | 'solid';
+    variant?: 'neutral' | 'accent' | 'ok' | 'warn' | 'danger' | 'plain' | 'solid';
   }
 
   export interface QiModalElement extends QiCustomElement {
     open?: boolean;
     title: string;
+    size?: 'sm' | 'md' | 'lg' | 'xl';
   }
 
   export interface QiTabsElement extends QiCustomElement {
     value?: string;
     items?: Array<{ id: string; label: string }>;
+  }
+
+  export interface QiSegmentedElement extends QiCustomElement {
+    value?: string;
+    items?: Array<{ id: string; label: string; badge?: string | number }>;
+    size?: 'sm' | 'md';
+  }
+
+  export interface QiKpiGroupElement extends QiCustomElement {
+    cols?: number | string;
+  }
+
+  export interface QiKpiElement extends QiCustomElement {
+    label?: string;
+    value?: string | number;
+    sub?: string;
+    tone?: 'up' | 'down' | 'rise' | 'fall' | 'ok' | 'danger' | 'neutral';
+  }
+
+  export interface QiPopoverElement extends QiCustomElement {
+    open?: boolean;
+    align?: 'right' | 'left' | 'top-left' | 'top-right';
+  }
+
+  export interface QiDrawerElement extends QiCustomElement {
+    open?: boolean;
+    side?: 'right' | 'left' | 'bottom';
+    width?: string;
+    title?: string;
+  }
+
+  export interface QiSelectElement extends QiCustomElement {
+    value?: string | number;
+    options?: Array<{ value: string | number; label: string; disabled?: boolean } | string>;
+    placeholder?: string;
+    searchable?: boolean | string;
+    disabled?: boolean | string;
+  }
+
+  export interface QiEmptyElement extends QiCustomElement {
+    title?: string;
+    description?: string;
   }
 
   export interface QiThemeToggleElement extends QiCustomElement {
@@ -639,6 +697,13 @@ interface HTMLElementTagNameMap {
   'qi-badge': QiUI.QiBadgeElement;
   'qi-modal': QiUI.QiModalElement;
   'qi-tabs': QiUI.QiTabsElement;
+  'qi-segmented': QiUI.QiSegmentedElement;
+  'qi-kpi-group': QiUI.QiKpiGroupElement;
+  'qi-kpi': QiUI.QiKpiElement;
+  'qi-popover': QiUI.QiPopoverElement;
+  'qi-drawer': QiUI.QiDrawerElement;
+  'qi-select': QiUI.QiSelectElement;
+  'qi-empty': QiUI.QiEmptyElement;
   'qi-theme-toggle': QiUI.QiThemeToggleElement;
   'qi-agent-message': QiUI.QiAgentMessageElement;
   'qi-skeleton': QiUI.QiSkeletonElement;

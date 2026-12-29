@@ -650,11 +650,12 @@ wrk -t4 -c100 -d10s http://127.0.0.1:6790/
 快速单文件页面可用 `前端应用页(标题, 头部扩展, 主体HTML, 启动脚本)`；外链模式在 HTML 里引入 `<script src="/_qi/qiui-app.js"></script>` 即可。全局暴露 `window.Qi`（别名 `window.qi`），双模共享同一个 Signals 响应式内核：
 
 - **响应式内核**：`Qi.signal` / `Qi.computed` / `Qi.effect` / `Qi.batch` / `Qi.store`（深度 Proxy + `$patch`）
-- **模式 A（HTML 声明式指令）**：`q-scope`、`q-text`、`q-html`、`q-show`、`q-if`、`q-for` + `q-key`、`q-model`、`:class`/`:style`/`:attr`、`@event.prevent.stop.enter.debounce.300`、`q-ref`、`q-link`、`q-component`、`q-skeleton`、`q-cloak`；注册作用域用 `Qi.scope('name', ({ onMount }) => ({ ... }))`（支持 `init()` 与 `onMount(state)` 自动绑定响应式代理）
-- **模式 B（无构建模板组件 + 标准 Web Components）**：
+- **模式 A（HTML 声明式指令 + 模块化拆分）**：`q-scope`、`q-text`、`q-html`、`q-show`、`q-if`、`q-for` + `q-key`、`q-model`、`:class`/`:style`/`:attr`、`@event.prevent.stop.enter.debounce.300`、`q-ref`、`q-link`、`q-component`、`q-include`（客户端按需加载局部 HTML 片段，支持 `:q-include` 动态路径、`q-include-skeleton` 占位、`Qi.preloadInclude` / `Qi.clearIncludeCache` 缓存，自动复用父 `q-scope`）、`q-skeleton`、`q-cloak`；注册作用域用 `Qi.scope('name', ({ onMount }) => ({ ... }))`（支持 `init()` 与 `onMount(state)` 自动绑定响应式代理）；服务端 `托管单页应用` 与 `展开页面片段(html, root)` 自动展开 `<!--#include file="views/xxx.html"-->`（最多 8 层嵌套，防 `..` 路径穿越，零额外 HTTP 请求，且与 `启用骨架屏` / 热重载 / 版本检查无缝叠加）
+- **模式 B（无构建模板组件 + 声明式 HTML 组件 + 标准 Web Components）**：
   - `Qi.component('name', (props) => Qi.html\`...\`)`、`Qi.svg\`...\``、`Qi.each(list, keyFn, renderItem)`、`Qi.unsafeHtml(...)`、`Qi.render(view, el)`
-  - `Qi.define('my-tag', (props, { slots, emit, onCleanup }) => Qi.html\`...\`)`：注册 Light DOM 自定义元素（原生继承页面 Tailwind CSS 原子类，支持响应式 `:prop`、默认/具名 `<slot name="...">`、`@event` 与 `disconnectedCallback` 自动销毁）
-  - 内置基础组件：`<qi-card>`、`<qi-badge>`、`<qi-modal>`、`<qi-tabs>`、`<qi-theme-toggle>`、`<qi-agent-message>`（可折叠 AI 思考与工具调用过程 + 渐进 Markdown / GFM 表格正文）、`<qi-skeleton>`（独立占位与 `:loading` 加载包裹骨架屏）
+  - `Qi.define('my-tag', (props, { slots, emit, onCleanup }) => Qi.html\`...\`)`：注册 Light DOM 自定义元素（原生继承页面 CSS 与 Tailwind 原子类，支持响应式 `:prop`、默认/具名 `<slot name="...">`、`@event` 与 `disconnectedCallback` 自动销毁；支持任意深度嵌套自定义组件且插槽内完整支持 `@click`/`:class`/`q-for`/`q-if` 父作用域绑定）
+  - `<template q-define="my-tag" q-props="label,value">` / `Qi.defineTemplate('my-tag', tpl, { props, setup })`：纯 HTML 声明式定义 Light DOM 自定义组件，直接复用完整 `q-*` 指令与 `<slot>`，无需手写 JS 模板字符串
+  - 内置 13 个现代基础组件：`<qi-card>`、`<qi-badge variant="neutral|accent|ok|warn|danger|plain|solid">`、`<qi-modal size="sm|md|lg|xl">`、`<qi-tabs>`、`<qi-segmented>`（分段切换）、`<qi-kpi-group>` + `<qi-kpi>`（细线一体化指标条）、`<qi-popover align="right|left|top-left|top-right">`、`<qi-drawer side="right|left|bottom">`、`<qi-select searchable>`（自定义下拉框，带内缩 SVG 箭头与键盘导航）、`<qi-empty>`（空状态）、`<qi-theme-toggle>`、`<qi-agent-message>`、`<qi-skeleton>`
 - **AI 代理结构化流协议（SSE + WebSocket）**：
   - 服务端（`Web.代理流`）：`Web::代理SSE流(上下文值, 模型名, 生成器)`、`Web::代理WS路由(应用值, 路径, 处理函数)` 与带 HTTP 握手鉴权的 `Web::代理WS路由带上下文(应用值, 路径, 鉴权函数, 处理函数)`（底层基于 `WS路由带上下文`），统一封装 `meta` / `thought` / `tool_start` / `tool_end` / `delta` / `error` / `done` JSON 帧，可直接接 `Harness::流式运行转JSON帧`
   - **一行托管单页前端 & JSON 快捷收发**：

@@ -9,7 +9,7 @@
     应用, 上下文, 响应, HTML块, 创建应用, 启用前端框架, 启用热重载, 停止热重载, 触发热重载,
     启用骨架屏, 关闭骨架屏, 骨架屏已开启, 注入页面骨架屏, 托管单页应用带骨架屏, 前端应用页带骨架屏,
     骨架块, 骨架圆形, 骨架文本, 骨架卡片, 骨架表格, 骨架预设, 加载指示器, 骨架指示器, 块指示器, 创建块, 渲染块,
-    前端应用页, 前端应用页带Tailwind, 前端框架脚本源, 托管单页应用,
+    前端应用页, 前端应用页带Tailwind, 前端框架脚本源, 托管单页应用, 展开页面片段,
     JSON体, JSON字符串, JSON整数, JSON浮点, JSON对象响应,
     代理事件_元信息, 代理事件_文本, 代理事件_思考, 代理事件_工具开始, 代理事件_工具完成,
     代理尝试解析工具块, 代理解析客户端消息, 代理WS路由, 代理WS路由带上下文,
@@ -219,6 +219,39 @@
     变量 骨示: 字符串 = 渲染块(骨架指示器("rep-skel", 骨架卡片(2)));
     断言包含(骨示, "id=\"rep-skel\"", "骨架指示器 绑定目标 id");
     断言包含(骨示, "qi-indicator-show", "骨架指示器 默认隐藏，事件进行中自动显形");
+
+    // 10. 组件化升级：服务端 <!--#include--> 拼装 + 路径安全 + 新增内置组件
+    断言包含(框架响.主体, "qi-segmented", "qiui-app.js 内置 <qi-segmented>");
+    断言包含(框架响.主体, "qi-kpi-group", "qiui-app.js 内置 <qi-kpi-group>");
+    断言包含(框架响.主体, "qi-popover", "qiui-app.js 内置 <qi-popover>");
+    断言包含(框架响.主体, "qi-drawer", "qiui-app.js 内置 <qi-drawer>");
+    断言包含(框架响.主体, "qi-select", "qiui-app.js 内置 <qi-select>");
+    断言包含(框架响.主体, "qi-empty", "qiui-app.js 内置 <qi-empty>");
+    断言包含(框架响.主体, "q-include", "qiui-app.js 支持 q-include 客户端片段加载");
+    断言包含(框架响.主体, "q-define", "qiui-app.js 支持 <template q-define> 声明式组件");
+
+    变量 片段根: 字符串 = 临时路径("inc_spa", "");
+    变量 _ = 文件.创建目录(片段根);
+    变量 _ = 文件.创建目录(片段根 + "/views");
+    变量 _ = 文件.写入(片段根 + "/views/inner.html", "<span class=\"inner\">深层片段</span>");
+    变量 _ = 文件.写入(片段根 + "/views/body.html", "<main>主体<!--#include file=\"views/inner.html\"--></main>");
+    变量 含片页: 字符串 = "<!DOCTYPE html><html><head><title>Inc</title></head><body><!--#include file=\"views/body.html\"--><!--#include file=\"../secret.txt\"--><!--#include file=\"views/missing.html\"--></body></html>";
+    变量 _ = 文件.写入(片段根 + "/index.html", 含片页);
+
+    变量 展开文: 字符串 = 展开页面片段(含片页, 片段根);
+    断言包含(展开文, "<main>主体<span class=\"inner\">深层片段</span></main>", "展开页面片段 支持嵌套 <!--#include-->");
+    断言包含(展开文, "qi-include invalid", "展开页面片段 拦截 .. 路径穿越");
+    断言包含(展开文, "qi-include missing: views/missing.html", "缺失片段输出安全占位注释");
+
+    变量 片段SPA: 应用 = 创建应用().托管单页应用带骨架屏(片段根, "/api", "page");
+    变量 片首响: 响应 = 处理请求(片段SPA, 创建请求("GET", "/", "", ""));
+    断言相等整数(片首响.状态码, 200, "托管单页应用含片段+骨架返回 200");
+    断言包含(片首响.主体, "<span class=\"inner\">深层片段</span>", "GET / 自动展开嵌套片段");
+    断言包含(片首响.主体, "id=\"qi-boot-skeleton\"", "片段展开后仍正确注入首屏骨架");
+    关闭骨架屏();
+    变量 _ = 文件.删除(片段根 + "/index.html");
+    变量 _ = 文件.删除(片段根 + "/views/body.html");
+    变量 _ = 文件.删除(片段根 + "/views/inner.html");
 
     返回 0;
 }

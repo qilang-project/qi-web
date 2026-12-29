@@ -47,6 +47,16 @@
         { "name": "open", "description": "静态开启状态" },
         { "name": "title", "description": "弹窗标题" },
         { "name": ":title", "description": "响应式弹窗标题表达式" },
+        {
+          "name": "size",
+          "description": "弹窗宽度档位（sm / md / lg / xl）",
+          "values": [
+            { "name": "sm", "description": "小弹窗（420px）" },
+            { "name": "md", "description": "标准弹窗（540px）" },
+            { "name": "lg", "description": "宽弹窗（720px）" },
+            { "name": "xl", "description": "超大弹窗（920px）" }
+          ]
+        },
         { "name": "@close", "description": "用户点击关闭按钮、遮罩或按 Esc 时触发" }
       ]
     },
@@ -121,6 +131,124 @@
         { "name": "height", "description": "高度 CSS 值（如 `24px` / `220px`）" },
         { "name": "radius", "description": "圆角 CSS 值覆盖" },
         { "name": "animated", "description": "是否启用扫光动画（默认 true，传 `false` 静态显示）" }
+      ]
+    },
+    {
+      "name": "qi-segmented",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 分段切换控件**\n\n传入 `:items=\"[{ id, label, badge? }]\"` 与 `:value`，点击触发 `@change`（`$event.detail` 为目标 id）。"
+      },
+      "attributes": [
+        { "name": ":value", "description": "当前选中项 id" },
+        { "name": ":items", "description": "选项数组：`Array<{ id: string, label: string, badge?: string | number }>`" },
+        { "name": "size", "description": "尺寸（`sm` / 默认）" },
+        { "name": "@change", "description": "选中项变化事件，`$event.detail` 为目标 id" }
+      ]
+    },
+    {
+      "name": "qi-kpi-group",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 细线一体化 KPI 指标组**\n\n包裹若干 `<qi-kpi>`，桌面端按 `:cols` 列排布并自动以细线分隔，移动端自动降级为 2 列。"
+      },
+      "attributes": [
+        { "name": "cols", "description": "桌面列数（1-8，默认 4）" },
+        { "name": ":cols", "description": "响应式列数表达式" }
+      ]
+    },
+    {
+      "name": "qi-kpi",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 指标单元**\n\n配合 `<qi-kpi-group>` 使用，支持 `slot=\"action\"` 放右上角操作按钮，数字自动启用 `tabular-nums`。"
+      },
+      "attributes": [
+        { "name": "label", "description": "指标名称" },
+        { "name": ":value", "description": "指标主数值表达式" },
+        { "name": ":sub", "description": "指标说明副文表达式" },
+        {
+          "name": "tone",
+          "description": "语义配色（up / down / ok / danger / neutral）",
+          "values": [
+            { "name": "up", "description": "上涨色（随涨跌配色切换）" },
+            { "name": "down", "description": "下跌色（随涨跌配色切换）" },
+            { "name": "ok", "description": "正常/通过绿色" },
+            { "name": "danger", "description": "告警/风险红色" },
+            { "name": "neutral", "description": "默认中性正文色" }
+          ]
+        },
+        { "name": ":tone", "description": "响应式语义配色表达式" }
+      ]
+    },
+    {
+      "name": "qi-popover",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 轻弹出菜单组件**\n\n支持 `slot=\"trigger\"` 触发器与默认菜单内容插槽，内置点击外部与 `Esc` 自动关闭。"
+      },
+      "attributes": [
+        { "name": ":open", "description": "可选受控开关状态（省略时组件内部自动管理展开/收起）" },
+        {
+          "name": "align",
+          "description": "弹层对齐方向",
+          "values": [
+            { "name": "right", "description": "右下对齐（默认）" },
+            { "name": "left", "description": "左下对齐" },
+            { "name": "top-left", "description": "左上展开（适合侧边栏底部）" },
+            { "name": "top-right", "description": "右上展开" }
+          ]
+        },
+        { "name": "@open-change", "description": "展开态变化事件，`$event.detail` 为布尔值" },
+        { "name": "@close", "description": "关闭时触发" }
+      ]
+    },
+    {
+      "name": "qi-drawer",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 侧边 / 底部抽屉组件**\n\n支持 `right` / `left` / `bottom` 三个方向，自带遮罩、Esc 关闭与 `header`/`footer` 插槽。"
+      },
+      "attributes": [
+        { "name": ":open", "description": "控制抽屉显隐的布尔响应式表达式" },
+        { "name": "title", "description": "抽屉标题" },
+        {
+          "name": "side",
+          "description": "滑出方向",
+          "values": [
+            { "name": "right", "description": "右侧抽屉（默认）" },
+            { "name": "left", "description": "左侧抽屉" },
+            { "name": "bottom", "description": "底部抽屉" }
+          ]
+        },
+        { "name": "width", "description": "左右抽屉宽度（默认 `420px`）" },
+        { "name": "@close", "description": "关闭抽屉时触发" }
+      ]
+    },
+    {
+      "name": "qi-select",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 自定义下拉选择组件**\n\n自带内缩 SVG 箭头、键盘上下选择/回车/Esc、可选搜索过滤与亮/暗双主题适配。"
+      },
+      "attributes": [
+        { "name": ":value", "description": "当前选中值" },
+        { "name": ":options", "description": "选项数组：`Array<{ value, label, disabled? } | string>`" },
+        { "name": "placeholder", "description": "未选择时占位文案" },
+        { "name": "searchable", "description": "开启搜索过滤框", "valueSet": "v" },
+        { "name": ":disabled", "description": "禁用状态" },
+        { "name": "@change", "description": "选择变更事件，`$event.detail` 为选中 value" }
+      ]
+    },
+    {
+      "name": "qi-empty",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 极简空状态占位组件**\n\n支持 `title`、`description`、`slot=\"icon\"` 以及默认操作按钮插槽。"
+      },
+      "attributes": [
+        { "name": "title", "description": "空状态主标题" },
+        { "name": "description", "description": "说明副文案" }
       ]
     }
   ],
@@ -201,6 +329,32 @@
         "kind": "markdown",
         "value": "**QiUI 函数组件挂载点**\n\n挂载通过 `Qi.component('name', setup)` 注册的组件，并将同元素上的 `:prop` 作为响应式 props 传入。"
       }
+    },
+    {
+      "name": "q-include",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 声明式 HTML 片段异步加载**\n\n按 URL 拉取局部 HTML 片段（内置内存缓存）并直接挂载到当前 `q-scope` 作用域，支持 `:q-include` 动态切换与 `q-include-skeleton` 骨架占位。"
+      }
+    },
+    {
+      "name": ":q-include",
+      "description": "**QiUI 动态 HTML 片段加载表达式**（URL 变更时自动清理旧子树并加载新片段）"
+    },
+    {
+      "name": "q-include-skeleton",
+      "description": "**QiUI 片段加载中骨架形态**（text / card / kpi / table / list / chart）"
+    },
+    {
+      "name": "q-define",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 声明式 HTML 组件定义**（写在 `<template q-define=\"my-tag\" q-props=\"a,b\">` 上）\n\n无需手写 JS 模板字符串，直接使用纯 HTML + 完整 `q-*` 指令 + `<slot>` 注册 Light DOM 自定义组件。"
+      }
+    },
+    {
+      "name": "q-props",
+      "description": "**QiUI 声明式组件属性列表**（逗号分隔，与 `<template q-define>` 搭配使用，如 `label,value,sub`）"
     },
     {
       "name": "q-cloak",

@@ -36,11 +36,25 @@ export interface ComponentContext {
 export interface QiCustomElement extends HTMLElement {
   __qiSetProp?(name: string, value: unknown): void;
   __qiProps?: Record<string, unknown>;
+  __qiSlotRoots?: Node[];
+  __qiConnected?: boolean;
 }
+
+export type DeclarativeTemplateBinder = (
+  root: ParentNode,
+  state: Record<string, unknown>,
+  skipNodes: Set<Node>,
+  hostEl: Element | null,
+) => void;
 
 const scopeRegistry = new Map<string, ScopeFactory>();
 const componentRegistry = new Map<string, ComponentSetup>();
 const customElementRegistry = new Map<string, ComponentSetup>();
+let declarativeTemplateBinder: DeclarativeTemplateBinder | null = null;
+
+export function registerDeclarativeTemplateBinder(binder: DeclarativeTemplateBinder): void {
+  declarativeTemplateBinder = binder;
+}
 
 function toCamel(attrName: string): string {
   return attrName.replace(/-([a-z0-9])/g, (_, ch: string) => ch.toUpperCase());
@@ -137,9 +151,12 @@ export function define<P = Record<string, unknown>>(
 
   class QiElement extends HTMLElement implements QiCustomElement {
     __qiProps: Record<string, unknown>;
+    __qiSlotRoots: Node[] = [];
+    __qiConnected = false;
     private _dispose: Disposer | null = null;
     private _mounted = false;
     private _pendingProps: Record<string, unknown> = {};
+    private _initialSlots: { default: Node[]; named: Record<string, Node[]> } | null = null;
 
     constructor() {
       super();
@@ -155,6 +172,7 @@ export function define<P = Record<string, unknown>>(
     connectedCallback(): void {
       if (this._mounted) return;
       this._mounted = true;
+      this.__qiConnected = true;
 
       // 收集静态 HTML 属性（跳过 q-* / @* / :* / class / style / id / slot）
       for (const a of Array.from(this.attributes)) {
@@ -170,7 +188,16 @@ export function define<P = Record<string, unknown>>(
         }
       }
 
-      const captured = collectSlots(this);
+      // 仅在首次挂载时采集用户传入的插槽子节点，避免嵌套组件被父组件 slot 重投影时二次吞并自身渲染出的 DOM
+      if (!this._initialSlots) {
+        this._initialSlots = collectSlots(this);
+        const slotRoots: Node[] = [...this._initialSlots.default];
+        for (const list of Object.values(this._initialSlots.named)) {
+          for (const n of list) slotRoots.push(n);
+        }
+        this.__qiSlotRoots = slotRoots;
+      }
+      const captured = this._initialSlots;
       this.textContent = '';
 
       const localMounts: Array<() => void | CleanupFn> = [];
@@ -232,10 +259,108 @@ export function define<P = Record<string, unknown>>(
         this._dispose = null;
       }
       this._mounted = false;
+      this.__qiConnected = false;
     }
   }
 
   customElements.define(lower, QiElement);
+}
+
+/**
+ * 用纯 HTML 模板定义标准 Light DOM 自定义组件（无缝复用全部 q-* 指令与 <slot> 插槽）：
+ *
+ *   <template q-define="zt-kpi" q-props="label,value,sub">
+ *     <div class="kpi-card">
+ *       <div class="kpi-label" q-text="label"></div>
+ *       <div class="kpi-value" q-text="value"></div>
+ *       <slot></slot>
+ *     </div>
+ *   </template>
+ */
+export function defineTemplate(
+  tagName: string,
+  template: HTMLTemplateElement | string,
+  options?: {
+    props?: string[];
+    setup?: (props: Record<string, unknown>, ctx: ComponentContext) => Record<string, unknown> | void;
+  },
+): void {
+  let tplEl: HTMLTemplateElement;
+  if (typeof template === 'string') {
+    tplEl = document.createElement('template');
+    tplEl.innerHTML = template;
+  } else {
+    tplEl = template;
+  }
+  const declaredProps = (options && options.props) || [];
+
+  define(tagName, (props, ctx) => {
+    const p = props as Record<string, unknown>;
+    for (const rawKey of declaredProps) {
+      const key = toCamel(rawKey.trim());
+      if (key && !(key in p)) p[key] = undefined;
+    }
+    const extra = options && options.setup ? (options.setup(p, ctx) || {}) : {};
+    const localState = store<Record<string, unknown>>(extra);
+
+    const viewScope = new Proxy(localState, {
+      has(_t, key) {
+        if (key === Symbol.unscopables) return false;
+        if (key === '$props' || key === '$slots' || key === '$emit') return true;
+        return (key in localState) || (key in p);
+      },
+      get(_t, key) {
+        if (key === '$props') return p;
+        if (key === '$slots') return ctx.slots;
+        if (key === '$emit') return ctx.emit;
+        if (key in localState) return localState[key as string];
+        return p[key as string];
+      },
+      set(_t, key, val) {
+        if (key in localState) {
+          localState[key as string] = val;
+          return true;
+        }
+        if (key in p) {
+          p[key as string] = val;
+          return true;
+        }
+        localState[key as string] = val;
+        return true;
+      },
+    });
+
+    const frag = tplEl.content.cloneNode(true) as DocumentFragment;
+    const skipNodes = new Set<Node>(ctx.slots.default);
+    for (const list of Object.values(ctx.slots.named)) {
+      for (const n of list) skipNodes.add(n);
+    }
+    if (declarativeTemplateBinder) {
+      declarativeTemplateBinder(frag, viewScope, skipNodes, ctx.el);
+    }
+    return frag;
+  });
+}
+
+/**
+ * 扫描并注册容器内所有声明式 <template q-define="tag-name" q-props="a,b"> 组件模板。
+ */
+export function scanDeclarativeTemplates(root: ParentNode = document): number {
+  if (typeof document === 'undefined') return 0;
+  const templates = Array.from(root.querySelectorAll('template[q-define]')) as HTMLTemplateElement[];
+  let count = 0;
+  for (const tpl of templates) {
+    const tag = (tpl.getAttribute('q-define') || '').trim().toLowerCase();
+    if (!tag || tag.indexOf('-') < 0) continue;
+    if (tpl.getAttribute('data-qi-defined') === '1') continue;
+    tpl.setAttribute('data-qi-defined', '1');
+    const propsAttr = (tpl.getAttribute('q-props') || '').trim();
+    const declaredProps = propsAttr ? propsAttr.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    defineTemplate(tag, tpl, { props: declaredProps });
+    if (tpl.parentNode) tpl.parentNode.removeChild(tpl);
+    count++;
+  }
+  return count;
 }
 
 export function mountComponent(
