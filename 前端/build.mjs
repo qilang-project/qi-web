@@ -36,6 +36,7 @@ async function bundle(entry) {
     bundle: true,
     format: 'iife',
     target: ['es2018'],
+    charset: 'utf8',
     minify: true,
     write: false,
     legalComments: 'none',

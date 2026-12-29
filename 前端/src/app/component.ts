@@ -174,12 +174,12 @@ export function define<P = Record<string, unknown>>(
       this._mounted = true;
       this.__qiConnected = true;
 
-      // 收集静态 HTML 属性（跳过 q-* / @* / :* / class / style / id / slot）
+      // 收集静态 HTML 属性（跳过 q-* / 奇-* / @* / :* / class / style / id / slot）
       for (const a of Array.from(this.attributes)) {
         const n = a.name;
         if (
           n === 'class' || n === 'style' || n === 'id' || n === 'slot' ||
-          n.indexOf('q-') === 0 || n.charAt(0) === ':' || n.charAt(0) === '@' ||
+          n.indexOf('q-') === 0 || n.indexOf('奇-') === 0 || n.charAt(0) === ':' || n.charAt(0) === '@' ||
           n.indexOf('data-qi-') === 0
         ) continue;
         const key = toCamel(n);
@@ -277,12 +277,24 @@ export function define<P = Record<string, unknown>>(
  *     </div>
  *   </template>
  */
+function stampScopeAttr(root: ParentNode, scopeAttr: string): void {
+  const els = Array.from(root.querySelectorAll('*'));
+  for (const el of els) {
+    if (el.tagName === 'SLOT') continue;
+    el.setAttribute(scopeAttr, '');
+    if (el.tagName === 'TEMPLATE') {
+      stampScopeAttr((el as HTMLTemplateElement).content, scopeAttr);
+    }
+  }
+}
+
 export function defineTemplate(
   tagName: string,
   template: HTMLTemplateElement | string,
   options?: {
     props?: string[];
     setup?: (props: Record<string, unknown>, ctx: ComponentContext) => Record<string, unknown> | void;
+    scopeAttr?: string;
   },
 ): void {
   let tplEl: HTMLTemplateElement;
@@ -293,6 +305,7 @@ export function defineTemplate(
     tplEl = template;
   }
   const declaredProps = (options && options.props) || [];
+  const scopeAttr = options && options.scopeAttr ? options.scopeAttr : '';
 
   define(tagName, (props, ctx) => {
     const p = props as Record<string, unknown>;
@@ -306,13 +319,13 @@ export function defineTemplate(
     const viewScope = new Proxy(localState, {
       has(_t, key) {
         if (key === Symbol.unscopables) return false;
-        if (key === '$props' || key === '$slots' || key === '$emit') return true;
+        if (key === '$props' || key === '$slots' || key === '$emit' || key === '$属性' || key === '$插槽' || key === '$派发') return true;
         return (key in localState) || (key in p);
       },
       get(_t, key) {
-        if (key === '$props') return p;
-        if (key === '$slots') return ctx.slots;
-        if (key === '$emit') return ctx.emit;
+        if (key === '$props' || key === '$属性') return p;
+        if (key === '$slots' || key === '$插槽') return ctx.slots;
+        if (key === '$emit' || key === '$派发') return ctx.emit;
         if (key in localState) return localState[key as string];
         return p[key as string];
       },
@@ -331,6 +344,9 @@ export function defineTemplate(
     });
 
     const frag = tplEl.content.cloneNode(true) as DocumentFragment;
+    if (scopeAttr) {
+      stampScopeAttr(frag, scopeAttr);
+    }
     const skipNodes = new Set<Node>(ctx.slots.default);
     for (const list of Object.values(ctx.slots.named)) {
       for (const n of list) skipNodes.add(n);
@@ -347,15 +363,15 @@ export function defineTemplate(
  */
 export function scanDeclarativeTemplates(root: ParentNode = document): number {
   if (typeof document === 'undefined') return 0;
-  const templates = Array.from(root.querySelectorAll('template[q-define]')) as HTMLTemplateElement[];
+  const templates = Array.from(root.querySelectorAll('template[q-define],template[奇-定义]')) as HTMLTemplateElement[];
   let count = 0;
   for (const tpl of templates) {
-    const tag = (tpl.getAttribute('q-define') || '').trim().toLowerCase();
+    const tag = (tpl.getAttribute('q-define') || tpl.getAttribute('奇-定义') || '').trim().toLowerCase();
     if (!tag || tag.indexOf('-') < 0) continue;
     if (tpl.getAttribute('data-qi-defined') === '1') continue;
     tpl.setAttribute('data-qi-defined', '1');
-    const propsAttr = (tpl.getAttribute('q-props') || '').trim();
-    const declaredProps = propsAttr ? propsAttr.split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const propsAttr = (tpl.getAttribute('q-props') || tpl.getAttribute('奇-属性') || '').trim();
+    const declaredProps = propsAttr ? propsAttr.split(/[,，]/).map((s) => s.trim()).filter(Boolean) : [];
     defineTemplate(tag, tpl, { props: declaredProps });
     if (tpl.parentNode) tpl.parentNode.removeChild(tpl);
     count++;

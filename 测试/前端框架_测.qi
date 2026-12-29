@@ -249,6 +249,20 @@
     断言包含(片首响.主体, "<span class=\"inner\">深层片段</span>", "GET / 自动展开嵌套片段");
     断言包含(片首响.主体, "id=\"qi-boot-skeleton\"", "片段展开后仍正确注入首屏骨架");
     关闭骨架屏();
+
+    // 11. 类 Vue 单文件组件（<!--#component--> / <!--#组件--> + 中英双语指令 + window.奇）
+    断言包含(框架响.主体, "q-sfc", "qiui-app.js 内置 SFC 扫描引擎");
+    断言包含(框架响.主体, "奇-作用域", "qiui-app.js 支持中文指令 奇-作用域");
+    断言包含(框架响.主体, "奇-循环", "qiui-app.js 支持中文指令 奇-循环");
+    变量 _ = 文件.创建目录(片段根 + "/components");
+    变量 _ = 文件.写入(片段根 + "/components/demo-pill.html", "<template><span>{{ 标题 }}</span></template><style 局部>.x{color:red}</style>");
+    变量 含组件页: 字符串 = "<!DOCTYPE html><html><body><!--#component file=\"components/demo-pill.html\"--><!--#组件 文件=\"components/demo-pill.html\" 名称=\"cn-pill\"--><!--#引入 文件=\"views/inner.html\"--></body></html>";
+    变量 展组件文: 字符串 = 展开页面片段(含组件页, 片段根);
+    断言包含(展组件文, "<template q-sfc=\"demo-pill\">", "<!--#component--> 自动按文件名推导组件标签并包进 <template q-sfc>");
+    断言包含(展组件文, "<template q-sfc=\"cn-pill\">", "<!--#组件 名称=...--> 支持中文指令与自定义标签别名");
+    断言包含(展组件文, "<span class=\"inner\">深层片段</span>", "<!--#引入 文件=...--> 支持中文服务端片段引入");
+
+    变量 _ = 文件.删除(片段根 + "/components/demo-pill.html");
     变量 _ = 文件.删除(片段根 + "/index.html");
     变量 _ = 文件.删除(片段根 + "/views/body.html");
     变量 _ = 文件.删除(片段根 + "/views/inner.html");

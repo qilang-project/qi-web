@@ -1,22 +1,28 @@
 /**
- * QiUI HTML 声明式指令引擎（q-*）—— 与 qi.html 共享同一个 Signals/Store 内核。
+ * QiUI HTML 声明式指令引擎（q-* / 奇-* 中英双语等价）—— 与 qi.html 共享同一个 Signals/Store 内核。
  *
- * 支持指令：
- *   q-scope="name" / q-scope="{ count: 0 }"  绑定作用域（注册名或内联表达式）
- *   q-text="expr"                             响应式文本
- *   q-html="expr"                             响应式 HTML
- *   q-show="expr"                             响应式显隐（不销毁 DOM）
- *   q-if="expr"                               条件挂载/卸载（推荐写在 <template q-if> 或元素上）
- *   q-for="item in list" + q-key="item.id"    keyed 响应式列表（推荐写在 <template q-for> 上）
- *   q-model="path"                            表单双向绑定（input/textarea/select/checkbox/radio）
- *   q-bind:attr / :attr                       动态属性（:class 支持对象语法，:style 支持对象语法）
- *   q-on:ev / @ev                             事件监听（支持 .prevent .stop .self .once .enter .esc .debounce.N）
- *   q-ref="name"                              注册 DOM 引用到 $refs.name
- *   q-link="/path"                            声明式路由跳转
- *   q-component="name"                        挂载已注册的 qi.component(...)，可将 :prop 传入组件
- *   q-include="/static/views/foo.html"        异步加载 HTML 片段并绑定当前作用域（支持 :q-include 动态路径与缓存）
- *   q-skeleton="expr"                         表达式为真时原地呈现骨架屏态（保留尺寸防抖动）
- *   q-cloak                                   挂载后自动移除，防闪屏
+ * 支持中英双语指令（可自由混写）：
+ *   q-scope / 奇-作用域          绑定作用域（注册名或内联表达式）
+ *   q-text / 奇-文本             响应式文本
+ *   q-html / 奇-富文本           响应式 HTML
+ *   q-show / 奇-显示             响应式显隐（不销毁 DOM）
+ *   q-if / 奇-如果               条件挂载/卸载
+ *   q-for / 奇-循环              keyed 响应式列表（支持 `item in list` 与 `项 在 列表`）
+ *   q-key / 奇-键                列表项唯一键
+ *   q-model / 奇-绑定            表单双向绑定
+ *   q-ref / 奇-引用              注册 DOM 引用到 $refs.name
+ *   q-link / 奇-链接             声明式路由跳转
+ *   q-component / 奇-组件        挂载已注册的 qi.component(...)
+ *   q-include / 奇-引入          异步加载 HTML 片段（支持 :q-include / :奇-引入、q-include-skeleton / 奇-引入骨架）
+ *   q-define / 奇-定义           声明式组件定义（配 q-props / 奇-属性）
+ *   q-sfc / 奇-单文件            单文件组件容器（由服务端 <!--#component--> / <!--#组件--> 生成）
+ *   q-skeleton / 奇-骨架         原地骨架屏态
+ *   q-cloak / 奇-遮罩            挂载后自动移除，防闪屏
+ *   q-pre / 奇-原样              跳过 {{ expr }} 与子指令解析
+ *   q-ignore / 奇-忽略           跳过子树绑定
+ *   :attr / q-bind:attr / 奇-属性:attr  动态属性
+ *   @ev / q-on:ev / 奇-事件:ev   事件监听（支持中文事件别名 @点击/@提交/@输入/@变更 与修饰符 .阻止/.冒泡/.自身/.一次/.回车/.退出/.防抖.N）
+ *   {{ expr }}                   文本插值（自动 HTML 转义，支持 Signal 自动解包）
  */
 import { batch, createRoot, effect, isSignal, onCleanup, store, type CleanupFn, type Disposer } from './signals';
 import {
@@ -27,6 +33,7 @@ import {
   scanDeclarativeTemplates,
   type QiCustomElement,
 } from './component';
+import { scanDeclarativeSFCs } from './sfc';
 import { applyClassObject, applyStyleObject } from './template';
 import { api } from './protocol';
 import { toast } from './ui';
@@ -95,14 +102,23 @@ function makeEvalScope(ctx: EvalCtx, el: Element, ev?: Event): Record<string, un
   const router = getActiveRouter();
   const helpers: Record<string, unknown> = {
     $el: el,
+    $元素: el,
     $refs: ctx.refs,
+    $引用: ctx.refs,
     $event: ev,
+    $事件: ev,
     $api: api,
+    $接口: api,
     $toast: toast,
+    $提示: toast,
     $route: router ? router.route : null,
     $router: router,
+    $路由: router,
     $nextTick: (cb: () => void) => queueMicrotask(cb),
     $emit: (name: string, detail?: unknown) => {
+      try { el.dispatchEvent(new CustomEvent(name, { detail, bubbles: true })); } catch { /* ignore */ }
+    },
+    $派发: (name: string, detail?: unknown) => {
       try { el.dispatchEvent(new CustomEvent(name, { detail, bubbles: true })); } catch { /* ignore */ }
     },
   };
@@ -148,8 +164,8 @@ function evalExpression(expr: string, ctx: EvalCtx, el: Element, ev?: Event): un
 function runStatement(expr: string, ctx: EvalCtx, el: Element, ev?: Event): void {
   const scopeObj = makeEvalScope(ctx, el, ev);
   const trimmed = expr.trim();
-  // 如果写的是纯函数名/属性路径（例如 @click="submit"），直接调用并传 $event
-  if (/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(trimmed)) {
+  // 如果写的是纯函数名/属性路径（含中文标识符，如 @click="submit" 或 @点击="加一"），直接调用并传 $event
+  if (/^[\p{ID_Start}_$][\p{ID_Continue}$]*(\.[\p{ID_Start}_$][\p{ID_Continue}$]*)*$/u.test(trimmed)) {
     const val = evalExpression(trimmed, ctx, el, ev);
     if (typeof val === 'function') {
       (val as (e?: Event) => void)(ev);
@@ -186,8 +202,88 @@ function readModelPath(path: string, ctx: EvalCtx, el: Element): unknown {
   return isSignal(v) ? v() : v;
 }
 
+const CN_DIRECTIVE_MAP: Record<string, string> = {
+  '奇-作用域': 'q-scope',
+  '奇-文本': 'q-text',
+  '奇-富文本': 'q-html',
+  '奇-显示': 'q-show',
+  '奇-如果': 'q-if',
+  '奇-循环': 'q-for',
+  '奇-键': 'q-key',
+  '奇-绑定': 'q-model',
+  '奇-引用': 'q-ref',
+  '奇-链接': 'q-link',
+  '奇-组件': 'q-component',
+  '奇-引入': 'q-include',
+  ':奇-引入': ':q-include',
+  '奇-引入骨架': 'q-include-skeleton',
+  '奇-引入不缓存': 'q-include-nocache',
+  '奇-定义': 'q-define',
+  '奇-属性': 'q-props',
+  '奇-单文件': 'q-sfc',
+  '奇-骨架': 'q-skeleton',
+  '奇-遮罩': 'q-cloak',
+  '奇-原样': 'q-pre',
+  '奇-忽略': 'q-ignore',
+};
+
+const CN_EVENT_MAP: Record<string, string> = {
+  '点击': 'click',
+  '双击': 'dblclick',
+  '提交': 'submit',
+  '输入': 'input',
+  '变更': 'change',
+  '聚焦': 'focus',
+  '失焦': 'blur',
+  '按键': 'keydown',
+  '键盘': 'keydown',
+  '抬键': 'keyup',
+  '移入': 'mouseenter',
+  '移出': 'mouseleave',
+  '关闭': 'close',
+};
+
+const CN_MOD_MAP: Record<string, string> = {
+  '阻止': 'prevent',
+  '冒泡': 'stop',
+  '自身': 'self',
+  '一次': 'once',
+  '回车': 'enter',
+  '退出': 'esc',
+  '防抖': 'debounce',
+};
+
+function normalizeDirName(name: string): string {
+  if (name in CN_DIRECTIVE_MAP) return CN_DIRECTIVE_MAP[name];
+  if (name.indexOf('奇-属性:') === 0) return 'q-bind:' + name.slice(5);
+  if (name.indexOf('奇-事件:') === 0) return 'q-on:' + name.slice(5);
+  return name;
+}
+
+function getDirAttr(el: Element, canonical: string): string | null {
+  if (el.hasAttribute(canonical)) return el.getAttribute(canonical);
+  for (const [cn, en] of Object.entries(CN_DIRECTIVE_MAP)) {
+    if (en === canonical && el.hasAttribute(cn)) return el.getAttribute(cn);
+  }
+  return null;
+}
+
+function hasDirAttr(el: Element, canonical: string): boolean {
+  return getDirAttr(el, canonical) !== null;
+}
+
+function removeDirAttr(el: Element, canonical: string): void {
+  el.removeAttribute(canonical);
+  for (const [cn, en] of Object.entries(CN_DIRECTIVE_MAP)) {
+    if (en === canonical) el.removeAttribute(cn);
+  }
+}
+
 function parseForExpr(raw: string): { itemVar: string; indexVar: string; listExpr: string } | null {
-  const m = raw.trim().match(/^(?:\(\s*([A-Za-z_$][\w$]*)\s*,\s*([A-Za-z_$][\w$]*)\s*\)|([A-Za-z_$][\w$]*))\s+in\s+([\s\S]+)$/);
+  // 支持英文 `item in list` / `(item, i) in list` 与中文 `项 在 列表` / `(项, 号) 在 列表`
+  const m = raw.trim().match(
+    /^(?:\(\s*([^\s,()]+)\s*,\s*([^\s,()]+)\s*\)|([^\s,()]+))\s+(?:in|在)\s+([\s\S]+)$/,
+  );
   if (!m) return null;
   return {
     itemVar: m[1] || m[3],
@@ -203,13 +299,13 @@ function bindFor(el: Element, rawFor: string, ctx: EvalCtx): boolean {
   if (!parent) return false;
 
   const isTpl = el.tagName === 'TEMPLATE';
-  const keyExpr = el.getAttribute('q-key') || '';
+  const keyExpr = getDirAttr(el, 'q-key') || '';
   const proto = isTpl
     ? (el as HTMLTemplateElement).content
     : (() => {
         const clone = el.cloneNode(true) as Element;
-        clone.removeAttribute('q-for');
-        clone.removeAttribute('q-key');
+        removeDirAttr(clone, 'q-for');
+        removeDirAttr(clone, 'q-key');
         const frag = document.createDocumentFragment();
         frag.appendChild(clone);
         return frag;
@@ -331,7 +427,7 @@ function bindIf(el: Element, expr: string, ctx: EvalCtx): boolean {
     ? (el as HTMLTemplateElement).content
     : (() => {
         const clone = el.cloneNode(true) as Element;
-        clone.removeAttribute('q-if');
+        removeDirAttr(clone, 'q-if');
         const frag = document.createDocumentFragment();
         frag.appendChild(clone);
         return frag;
@@ -380,7 +476,8 @@ function bindIf(el: Element, expr: string, ctx: EvalCtx): boolean {
   return true;
 }
 
-function bindDirectiveAttr(el: Element, name: string, expr: string, ctx: EvalCtx): void {
+function bindDirectiveAttr(el: Element, rawName: string, expr: string, ctx: EvalCtx): void {
+  const name = normalizeDirName(rawName);
   if (name === 'q-text') {
     effect(() => {
       const v = evalExpression(expr, ctx, el);
@@ -500,16 +597,18 @@ function bindDirectiveAttr(el: Element, name: string, expr: string, ctx: EvalCtx
     return;
   }
 
-  // q-on:event 或 @event（支持 .prevent .stop .self .once .enter .esc .debounce.N）
+  // q-on:event 或 @event（支持英文/中文事件名与修饰符：.prevent/.阻止 .stop/.冒泡 .self/.自身 .once/.一次 .enter/.回车 .esc/.退出 .debounce.N/.防抖.N）
   if (name.indexOf('q-on:') === 0 || name.charAt(0) === '@') {
     const spec = name.charAt(0) === '@' ? name.slice(1) : name.slice(5);
     const parts = spec.split('.');
-    const evName = parts[0];
-    const mods = new Set(parts.slice(1));
+    const rawEv = parts[0];
+    const evName = CN_EVENT_MAP[rawEv] || rawEv;
+    const normParts = parts.slice(1).map((p) => CN_MOD_MAP[p] || p);
+    const mods = new Set(normParts);
     let debounceMs = 0;
-    const dbIdx = parts.indexOf('debounce');
+    const dbIdx = normParts.indexOf('debounce');
     if (dbIdx >= 0) {
-      debounceMs = Number(parts[dbIdx + 1]) || 250;
+      debounceMs = Number(normParts[dbIdx + 1]) || 250;
     }
 
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -578,15 +677,16 @@ function bindComponentHost(el: Element, compName: string, ctx: EvalCtx): void {
 }
 
 function bindIncludeHost(el: Element, rawUrl: string, dynamic: boolean, ctx: EvalCtx): void {
-  const noCache = el.hasAttribute('q-include-nocache');
-  const skelVariant = (el.getAttribute('q-include-skeleton') || '').trim();
-  el.removeAttribute('q-include');
-  el.removeAttribute(':q-include');
+  const noCache = hasDirAttr(el, 'q-include-nocache');
+  const skelVariant = (getDirAttr(el, 'q-include-skeleton') || '').trim();
+  removeDirAttr(el, 'q-include');
+  removeDirAttr(el, ':q-include');
   el.removeAttribute('q-bind:q-include');
+  el.removeAttribute('奇-属性:奇-引入');
 
   // 先绑定宿主自身其他指令（如 class / q-show / @qi:include-loaded）
   for (const attr of Array.from(el.attributes)) {
-    const n = attr.name;
+    const n = normalizeDirName(attr.name);
     if (n === 'q-include-nocache' || n === 'q-include-skeleton') continue;
     if (n.indexOf('q-') === 0 || n.charAt(0) === ':' || n.charAt(0) === '@') {
       bindDirectiveAttr(el, n, attr.value, ctx);
@@ -628,6 +728,7 @@ function bindIncludeHost(el: Element, rawUrl: string, dynamic: boolean, ctx: Eva
         if (disposed || mySeq !== seq) return;
         const tpl = document.createElement('template');
         tpl.innerHTML = htmlText;
+        scanDeclarativeSFCs(tpl.content);
         scanDeclarativeTemplates(tpl.content);
         el.textContent = '';
         el.appendChild(tpl.content);
@@ -668,51 +769,90 @@ function bindIncludeHost(el: Element, rawUrl: string, dynamic: boolean, ctx: Eva
   });
 }
 
+const INTERP_RE = /\{\{([\s\S]+?)\}\}/g;
+
+function bindTextInterpolation(textNode: Text, ctx: EvalCtx, hostEl: Element): void {
+  const raw = textNode.nodeValue || '';
+  if (raw.indexOf('{{') < 0 || raw.indexOf('}}') < 0) return;
+
+  const parts: Array<{ dynamic: boolean; text: string }> = [];
+  let lastIdx = 0;
+  INTERP_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = INTERP_RE.exec(raw)) !== null) {
+    if (m.index > lastIdx) {
+      parts.push({ dynamic: false, text: raw.slice(lastIdx, m.index) });
+    }
+    const expr = m[1].trim();
+    if (expr) parts.push({ dynamic: true, text: expr });
+    lastIdx = m.index + m[0].length;
+  }
+  if (lastIdx < raw.length) {
+    parts.push({ dynamic: false, text: raw.slice(lastIdx) });
+  }
+  if (!parts.some((p) => p.dynamic)) return;
+
+  effect(() => {
+    let out = '';
+    for (const p of parts) {
+      if (!p.dynamic) {
+        out += p.text;
+      } else {
+        const v = evalExpression(p.text, ctx, hostEl);
+        const val = isSignal(v) ? v() : v;
+        if (val !== null && val !== undefined) out += String(val);
+      }
+    }
+    if (textNode.nodeValue !== out) textNode.nodeValue = out;
+  });
+}
+
 function walkElement(el: Element, ctx: EvalCtx, skipNodes?: Set<Node>): void {
   if (skipNodes && skipNodes.has(el)) return;
-  if (el.hasAttribute('q-ignore')) return;
-  if (el.hasAttribute('q-cloak')) el.removeAttribute('q-cloak');
-  if (el.tagName === 'TEMPLATE' && el.hasAttribute('q-define')) return;
+  if (hasDirAttr(el, 'q-ignore') || hasDirAttr(el, 'q-pre')) return;
+  if (hasDirAttr(el, 'q-cloak')) removeDirAttr(el, 'q-cloak');
+  if (el.tagName === 'TEMPLATE' && (hasDirAttr(el, 'q-define') || hasDirAttr(el, 'q-sfc'))) return;
+  if (el.tagName === 'SCRIPT' || el.tagName === 'STYLE') return;
 
   // 嵌套子作用域独立挂载
-  if (el.hasAttribute('q-scope')) {
+  if (hasDirAttr(el, 'q-scope')) {
     mountScopeElement(el, ctx);
     return;
   }
 
-  // 结构指令优先处理（q-for / q-if）
-  const forExpr = el.getAttribute('q-for');
+  // 结构指令优先处理（q-for/奇-循环 / q-if/奇-如果）
+  const forExpr = getDirAttr(el, 'q-for');
   if (forExpr) {
     bindFor(el, forExpr, ctx);
     return;
   }
-  const ifExpr = el.getAttribute('q-if');
+  const ifExpr = getDirAttr(el, 'q-if');
   if (ifExpr) {
     bindIf(el, ifExpr, ctx);
     return;
   }
 
-  const refName = el.getAttribute('q-ref');
+  const refName = getDirAttr(el, 'q-ref');
   if (refName) ctx.refs[refName] = el;
 
-  // 声明式外部 HTML 片段加载（q-include="..." 或 :q-include="expr"）
-  if (el.hasAttribute('q-include')) {
-    bindIncludeHost(el, el.getAttribute('q-include') || '', false, ctx);
+  // 声明式外部 HTML 片段加载（q-include / 奇-引入 或 :q-include / :奇-引入）
+  if (hasDirAttr(el, 'q-include')) {
+    bindIncludeHost(el, getDirAttr(el, 'q-include') || '', false, ctx);
     return;
   }
-  if (el.hasAttribute(':q-include') || el.hasAttribute('q-bind:q-include')) {
-    const expr = el.getAttribute(':q-include') || el.getAttribute('q-bind:q-include') || '';
+  if (hasDirAttr(el, ':q-include') || el.hasAttribute('q-bind:q-include') || el.hasAttribute('奇-属性:奇-引入')) {
+    const expr = getDirAttr(el, ':q-include') || el.getAttribute('q-bind:q-include') || el.getAttribute('奇-属性:奇-引入') || '';
     bindIncludeHost(el, expr, true, ctx);
     return;
   }
 
-  const compName = el.getAttribute('q-component');
+  const compName = getDirAttr(el, 'q-component');
   if (compName) {
     bindComponentHost(el, compName, ctx);
     return;
   }
 
-  // 自定义元素（Qi.define / <template q-define>）先确保在脱离文档的 Fragment 中（q-for / q-if）已完成升级，
+  // 自定义元素（Qi.define / <template q-define> / SFC）先确保在脱离文档的 Fragment 中（q-for / q-if）已完成升级，
   // 再绑定宿主指令（含 :prop / @event）；仅对父模板传入的 slot 子节点继续递归绑定
   const isCustom = isDefinedElement(el.tagName);
   if (
@@ -723,23 +863,30 @@ function walkElement(el: Element, ctx: EvalCtx, skipNodes?: Set<Node>): void {
   ) {
     customElements.upgrade(el);
   }
+  let ownsInnerContent = false;
   for (const attr of Array.from(el.attributes)) {
-    const n = attr.name;
+    const n = normalizeDirName(attr.name);
+    if (n === 'q-text' || n === 'q-html') ownsInnerContent = true;
     if (n.indexOf('q-') === 0 || n.charAt(0) === ':' || n.charAt(0) === '@') {
       bindDirectiveAttr(el, n, attr.value, ctx);
     }
   }
 
+  if (ownsInnerContent) return;
+
   if (!isCustom) {
-    walkChildren(el, ctx, skipNodes);
+    if (el.tagName !== 'TEXTAREA') {
+      walkChildren(el, ctx, skipNodes);
+    }
   } else {
-    // 精准绑定用户通过插槽透传进来的子节点（支持完整指令集含 @click/:class/q-for/q-if，绝不侵入组件内部 DOM）
+    // 精准绑定用户通过插槽透传进来的元素与文本节点（支持 {{ expr }} / @click / :class / q-for / q-if）
     const ce = el as QiCustomElement;
     if (ce.__qiConnected) {
       const slotRoots = ce.__qiSlotRoots;
       if (Array.isArray(slotRoots) && slotRoots.length > 0) {
         for (const n of slotRoots) {
           if (n.nodeType === 1) walkElement(n as Element, ctx, skipNodes);
+          else if (n.nodeType === 3) bindTextInterpolation(n as Text, ctx, el);
         }
       }
     } else {
@@ -750,9 +897,15 @@ function walkElement(el: Element, ctx: EvalCtx, skipNodes?: Set<Node>): void {
 }
 
 function walkChildren(node: ParentNode, ctx: EvalCtx, skipNodes?: Set<Node>): void {
-  const children = Array.from(node.children);
-  for (const child of children) {
-    walkElement(child, ctx, skipNodes);
+  const hostEl = (node.nodeType === 1 ? node : document.body) as Element;
+  const nodes = Array.from(node.childNodes);
+  for (const child of nodes) {
+    if (child.nodeType === 1) {
+      walkElement(child as Element, ctx, skipNodes);
+    } else if (child.nodeType === 3) {
+      if (skipNodes && skipNodes.has(child)) continue;
+      bindTextInterpolation(child as Text, ctx, hostEl);
+    }
   }
 }
 
@@ -763,8 +916,8 @@ registerDeclarativeTemplateBinder((root, state, skipNodes) => {
 });
 
 function mountScopeElement(el: Element, parentCtx?: EvalCtx): Disposer {
-  const rawScope = (el.getAttribute('q-scope') || '').trim();
-  el.removeAttribute('q-scope');
+  const rawScope = (getDirAttr(el, 'q-scope') || '').trim();
+  removeDirAttr(el, 'q-scope');
 
   let dispose: Disposer = () => {};
   const mountCallbacks: Array<(state: Record<string, unknown>) => void | CleanupFn> = [];
@@ -794,11 +947,11 @@ function mountScopeElement(el: Element, parentCtx?: EvalCtx): Disposer {
       refs: {},
     };
 
-    if (el.hasAttribute('q-cloak')) el.removeAttribute('q-cloak');
-    const refName = el.getAttribute('q-ref');
+    if (hasDirAttr(el, 'q-cloak')) removeDirAttr(el, 'q-cloak');
+    const refName = getDirAttr(el, 'q-ref');
     if (refName) ctx.refs[refName] = el;
     for (const attr of Array.from(el.attributes)) {
-      const n = attr.name;
+      const n = normalizeDirName(attr.name);
       if (n.indexOf('q-') === 0 || n.charAt(0) === ':' || n.charAt(0) === '@') {
         bindDirectiveAttr(el, n, attr.value, ctx);
       }
@@ -834,9 +987,13 @@ export function mount(root: Element | string | null = document.body, data?: Reco
   const el = typeof root === 'string' ? document.querySelector(root) : root;
   if (!el) return () => {};
 
-  // 先扫描并注册 <template q-define="..."> 声明式组件，确保后续自定义标签立即升级
+  // 先扫描并注册 <template q-sfc="..."> 与 <template q-define="..."> 声明式组件，确保后续自定义标签立即升级
+  scanDeclarativeSFCs(document);
   scanDeclarativeTemplates(document);
-  if (el !== document.body) scanDeclarativeTemplates(el);
+  if (el !== document.body) {
+    scanDeclarativeSFCs(el);
+    scanDeclarativeTemplates(el);
+  }
 
   if (data) {
     let dispose: Disposer = () => {};
@@ -851,13 +1008,13 @@ export function mount(root: Element | string | null = document.body, data?: Reco
   }
 
   const disposers: Disposer[] = [];
-  if (el.hasAttribute('q-scope')) {
+  if (hasDirAttr(el, 'q-scope')) {
     disposers.push(mountScopeElement(el));
   } else {
-    const roots = Array.from(el.querySelectorAll('[q-scope]'));
+    const roots = Array.from(el.querySelectorAll('[q-scope],[奇-作用域]'));
     for (const r of roots) {
-      // 只挂顶层 q-scope，嵌套的由父作用域递归挂载
-      if (!r.parentElement || !r.parentElement.closest('[q-scope]')) {
+      // 只挂顶层 q-scope / 奇-作用域，嵌套的由父作用域递归挂载
+      if (!r.parentElement || !r.parentElement.closest('[q-scope],[奇-作用域]')) {
         disposers.push(mountScopeElement(r));
       }
     }

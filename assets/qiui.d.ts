@@ -513,10 +513,23 @@ declare namespace QiUI {
       options?: {
         props?: string[];
         setup?: (props: Record<string, unknown>, ctx: ComponentContext) => Record<string, unknown> | void;
+        scopeAttr?: string;
       },
     ): void;
-    /** 扫描并注册容器内所有声明式 `<template q-define="my-tag" q-props="a,b">` 组件。 */
+    /** 同步注册类 Vue 单文件组件（支持 `<template>` + `<script>` + `<style scoped>` / `<style 局部>`，中英双语选项）。 */
+    defineSFC(tagNameOrSource: string, maybeSource?: string): string;
+    /** 客户端按 URL 异步加载 `.html` 单文件组件并注册为自定义标签。 */
+    loadComponent(url: string, tagName?: string): Promise<string>;
+    /** 并行加载多个单文件组件。 */
+    loadComponents(urls: string[]): Promise<string[]>;
+    /** 清除指定或全部单文件组件缓存。 */
+    clearComponentCache(url?: string): void;
+    /** 扫描并注册容器内所有声明式 `<template q-define="my-tag" q-props="a,b">` / `<template 奇-定义>` 组件。 */
     scanDeclarativeTemplates(root?: ParentNode): number;
+    /** 扫描并注册容器内所有 `<template q-sfc="my-tag">` / `<template 奇-单文件>` 单文件组件。 */
+    scanDeclarativeSFCs(root?: ParentNode): number;
+    /** 为 CSS 文本按 `[data-q-xxx]` 重写局部作用域选择器（支持 `:host` / `:deep()` / `:global()` / `@media`）。 */
+    scopeCss(css: string, scopeAttr: string, tagName: string): string;
     /** 以编程方式将已注册组件挂载到指定容器。 */
     mountComponent<P = Record<string, unknown>>(
       name: string,
@@ -683,12 +696,15 @@ declare namespace QiUI {
 
 declare const Qi: QiUI.QiFramework;
 declare const qi: QiUI.QiFramework;
+declare const 奇: QiUI.QiFramework & Record<string, unknown>;
 
 interface Window {
   /** QiUI 双模前端框架全局入口。 */
   Qi: QiUI.QiFramework;
   /** QiUI 全局别名。 */
   qi: QiUI.QiFramework;
+  /** QiUI 中文全局入口（信号/计算/状态/定义单文件/加载组件/作用域/挂载/提示等）。 */
+  奇: QiUI.QiFramework & Record<string, unknown>;
   __qiAppLoaded?: boolean;
 }
 

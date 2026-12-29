@@ -978,19 +978,17 @@ API：
 - **写错就报错退出（退出码 2）**：不认识的选项或命令、不是数字的端口、找不到或格式不对的配置文件
 - 测试里用 `.解析(["--端口", "1"])`，问题写在 `.错误`，不打印也不退出
 
-## 组件化与视图拆分（QiUI 0.4+，零 Node 构建）
+## 组件化、单文件组件（SFC）与中英双语（QiUI 0.5+，零 Node 构建）
 
-中大型 SPA 无需引入 Vite/Webpack，直接用原生 HTML 与内置 Web Components 模块化拆分：
+中大型 SPA 无需引入 Vite/Webpack，直接用标准 `.html` 文件写类 Vue 单文件组件，**指令、脚本、样式与服务端引入全面支持中英双语自由混写**：
 
-- **服务端零延迟拼装（`<!--#include file="views/xxx.html"-->`）**：`托管单页应用` 自动展开入口 HTML 中的 `<!--#include file="..."-->`（最多 8 层嵌套，防 `..` 路径穿越，首屏零额外请求，与 `启用骨架屏` / 热重载 / 版本检查自动联动）；也可直接调 `展开页面片段(原文HTML, 根目录)`。
-- **客户端按需加载（`q-include`）**：`<div q-include="/static/views/admin.html" q-include-skeleton="card"></div>` 或 `:q-include="activeView"`，内置内存缓存（`Qi.preloadInclude` / `Qi.clearIncludeCache`），加载后自动绑定父 `q-scope` 并注册片段内的声明式组件。
-- **声明式 HTML 组件（`<template q-define>`）**：
-  ```html
-  <template q-define="app-metric" q-props="label,value">
-    <div class="card"><span q-text="label"></span><strong q-text="value"></strong><slot></slot></div>
-  </template>
-  <app-metric label="净资产" :value="fmtCash(total)"></app-metric>
-  ```
+- **类 Vue 单文件组件（`<template>` + `<script>` + `<style scoped>` / `<style 局部>`）**：
+  - 支持 `{{ expr }}` 文本插值（自动防 XSS、自动解包 `Qi.signal` / `奇.信号`，`q-pre` / `奇-原样` 可跳过）。
+  - `<style scoped>` / `<style 局部>` 自动注入 `[data-q-hash]` 作用域隔离（支持 `:host`、`:deep(...)`、`:global(...)`、`[data-theme="dark"]` 与 `@media` / `@keyframes`）。
+  - 服务端一行零延迟引入：`<!--#component file="components/my-card.html"-->` 或中文 `<!--#组件 文件="components/my-card.html" 名称="my-card"-->`；客户端按需异步加载：`await Qi.loadComponent('/static/components/my-card.html')`（或 `奇.加载组件(...)`）。
+  - 中英双语指令等价：`q-scope`/`奇-作用域`、`q-if`/`奇-如果`、`q-for="x in list"`/`奇-循环="项 在 列表"`、`q-model`/`奇-绑定`、`@click.prevent`/`@点击.阻止`、`Qi.signal`/`奇.信号`、`export default { name/名称, props/属性, setup/初始化 }`（注意：Web Components 自定义标签名按 HTML 规范需含连字符的 ASCII 名，如 `zt-user-menu`）。
+- **服务端零延迟 HTML 片段拼装（`<!--#include file="views/xxx.html"-->` / `<!--#引入 文件="views/xxx.html"-->`）**：`托管单页应用` 自动展开（最多 8 层嵌套，防 `..` 路径穿越，首屏零额外请求，与 `启用骨架屏` / 热重载 / 版本检查自动联动）；也可直接调 `展开页面片段(原文HTML, 根目录)`。
+- **客户端按需加载（`q-include` / `奇-引入`）**：`<div q-include="/static/views/admin.html" q-include-skeleton="card"></div>` 或 `:q-include="activeView"`，内置内存缓存（`Qi.preloadInclude` / `Qi.clearIncludeCache`），加载后自动绑定父 `q-scope` 并注册片段内的组件。
 - **13 个开箱即用现代组件**（Light DOM，亮/暗主题与移动端自适应）：`<qi-card>`、`<qi-badge>`、`<qi-modal size="sm|md|lg|xl">`、`<qi-tabs>`、`<qi-segmented>`、`<qi-kpi-group>` + `<qi-kpi>`、`<qi-popover>`、`<qi-drawer>`、`<qi-select searchable>`、`<qi-empty>`、`<qi-theme-toggle>`、`<qi-agent-message>`、`<qi-skeleton>`。
 
 ## 骨架屏选项（骨架屏.qi）

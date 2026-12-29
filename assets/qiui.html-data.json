@@ -357,6 +357,31 @@
       "description": "**QiUI 声明式组件属性列表**（逗号分隔，与 `<template q-define>` 搭配使用，如 `label,value,sub`）"
     },
     {
+      "name": "q-sfc",
+      "description": "**QiUI 单文件组件声明容器**（写在 `<template q-sfc=\"my-card\">` 上，内部可放 `<template>` + `<script>` + `<style scoped>`；通常由服务端 `<!--#component-->` / `<!--#组件-->` 自动展开）"
+    },
+    {
+      "name": "q-pre",
+      "description": "**QiUI 跳过插值与指令解析**（保留原始 `{{ expr }}` 文本）",
+      "valueSet": "v"
+    },
+    { "name": "奇-作用域", "description": "**QiUI 中文指令**：等价于 `q-scope`" },
+    { "name": "奇-文本", "description": "**QiUI 中文指令**：等价于 `q-text`" },
+    { "name": "奇-富文本", "description": "**QiUI 中文指令**：等价于 `q-html`" },
+    { "name": "奇-显示", "description": "**QiUI 中文指令**：等价于 `q-show`" },
+    { "name": "奇-如果", "description": "**QiUI 中文指令**：等价于 `q-if`" },
+    { "name": "奇-循环", "description": "**QiUI 中文指令**：等价于 `q-for`（支持 `项 在 列表` 与 `(项, 号) 在 列表`）" },
+    { "name": "奇-键", "description": "**QiUI 中文指令**：等价于 `q-key`" },
+    { "name": "奇-绑定", "description": "**QiUI 中文指令**：等价于 `q-model`" },
+    { "name": "奇-引用", "description": "**QiUI 中文指令**：等价于 `q-ref`" },
+    { "name": "奇-引入", "description": "**QiUI 中文指令**：等价于 `q-include`" },
+    { "name": "奇-定义", "description": "**QiUI 中文指令**：等价于 `q-define`" },
+    { "name": "奇-单文件", "description": "**QiUI 中文指令**：等价于 `q-sfc`" },
+    { "name": "奇-骨架", "description": "**QiUI 中文指令**：等价于 `q-skeleton`" },
+    { "name": "奇-遮罩", "description": "**QiUI 中文指令**：等价于 `q-cloak`", "valueSet": "v" },
+    { "name": "@点击", "description": "**QiUI 中文事件**：等价于 `@click`（修饰符支持 `.阻止` `.冒泡` `.自身` `.一次` `.防抖.N`）" },
+    { "name": "@提交.阻止", "description": "**QiUI 中文事件**：等价于 `@submit.prevent`" },
+    {
       "name": "q-cloak",
       "description": {
         "kind": "markdown",

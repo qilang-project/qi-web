@@ -33,6 +33,14 @@ import {
 } from './app/component';
 import { registerBuiltinComponents } from './app/builtins';
 import { clearIncludeCache, mount, preloadInclude } from './app/directives';
+import {
+  clearComponentCache,
+  defineSFC,
+  loadComponent,
+  loadComponents,
+  scanDeclarativeSFCs,
+  scopeCss,
+} from './app/sfc';
 import { ai, api, ApiError, createApi, live, liveSSE } from './app/protocol';
 import { createRouter } from './app/router';
 import { compressImage, confirm, createModal, injectAppStyle, toast } from './app/ui';
@@ -44,7 +52,7 @@ import { autoHideBootSkeletonIfAllowed, initBootSkeleton, skeleton } from './app
 import { qiRich } from './rich';
 
 export const Qi = {
-  version: '0.4.0',
+  version: '0.5.0',
 
   // 响应式内核
   signal,
@@ -58,7 +66,7 @@ export const Qi = {
   toRaw,
   isSignal,
 
-  // 模板组件轨（无构建 Tagged Template + 标准 Web Components + 声明式模板组件）
+  // 模板组件轨（无构建 Tagged Template + 标准 Web Components + 声明式模板组件 + 类 Vue 单文件组件）
   html,
   svg,
   each,
@@ -68,7 +76,13 @@ export const Qi = {
   component,
   define,
   defineTemplate,
+  defineSFC,
+  loadComponent,
+  loadComponents,
+  clearComponentCache,
   scanDeclarativeTemplates,
+  scanDeclarativeSFCs,
+  scopeCss,
   mountComponent,
   onMount,
 
@@ -102,10 +116,54 @@ export const Qi = {
 
 export type QiFramework = typeof Qi;
 
+/** 中文全局入口 `window.奇`：完整保留英文成员并提供全部常用中文别名。 */
+export const 奇 = Object.assign({}, Qi, {
+  信号: signal,
+  计算: computed,
+  响应: effect,
+  批处理: batch,
+  不追踪: untrack,
+  创建根: createRoot,
+  清理: onCleanup,
+  状态: store,
+  取原值: toRaw,
+  是信号: isSignal,
+  模板: html,
+  列表: each,
+  原样HTML: unsafeHtml,
+  渲染: render,
+  组件: component,
+  定义: define,
+  定义模板: defineTemplate,
+  定义单文件: defineSFC,
+  加载组件: loadComponent,
+  加载组件组: loadComponents,
+  清空组件缓存: clearComponentCache,
+  作用域: scope,
+  挂载: mount,
+  预加载片段: preloadInclude,
+  清空片段缓存: clearIncludeCache,
+  接口: api,
+  创建接口: createApi,
+  实时: live,
+  实时SSE: liveSSE,
+  智能: ai,
+  路由: createRouter,
+  主题: theme,
+  偏好: prefs,
+  提示: toast,
+  确认: confirm,
+  弹窗: createModal,
+  骨架屏: skeleton,
+});
+
+export type QiCnFramework = typeof 奇;
+
 declare global {
   interface Window {
     Qi?: QiFramework;
     qi?: QiFramework;
+    奇?: QiCnFramework;
     __qiAppLoaded?: boolean;
   }
 }
@@ -115,6 +173,7 @@ function boot(): void {
   window.__qiAppLoaded = true;
   window.Qi = Qi;
   window.qi = Qi;
+  window.奇 = 奇;
   initTheme();
   injectAppStyle();
   initBootSkeleton();
@@ -123,9 +182,10 @@ function boot(): void {
   autoStartVersionCheck();
 
   const autoMount = () => {
+    scanDeclarativeSFCs(document);
     scanDeclarativeTemplates(document);
     if (document.documentElement.hasAttribute('data-qi-manual')) return;
-    if (document.querySelector('[q-scope]')) {
+    if (document.querySelector('[q-scope],[奇-作用域]')) {
       mount(document.body);
     } else {
       autoHideBootSkeletonIfAllowed();
