@@ -8,12 +8,12 @@
 }
 
 函数 页(标题: 字符串, 名单: 字符串) : HTML块 {
-    变量 名表: 数组<字符串> = 列表库::转字符串数组(字符串::分割(名单, ","));
+    变量 名表: 数组<字符串> = 列表库.转字符串数组(字符串.分割(名单, ","));
     返回 HTML {
         <div class="board">
             <h1>{标题}</h1>
             <p>{徽章(长度(名表))}</p>
-            <ul><li 对于={名 在 名表} data-key={名} class="qi-item"><span>{名}</span><button data-click="删" data-value-name={名}>删</button></li></ul>
+            <ul><li 遍历={名表 取 名} data-key={名} class="qi-item"><span>{名}</span><button data-click="删" data-value-name={名}>删</button></li></ul>
         </div>
     };
 }
@@ -22,7 +22,7 @@
 
 函数 一步(说明: 字符串, 块值: HTML块) {
     打印行("STEP\t" + 说明);
-    如果 (字符串::字节长度(上一槽位) == 0) {
+    如果 (字符串.字节长度(上一槽位) == 0) {
         打印行("PLAN\t" + 块计划(块值));
         打印行("SLOT\t" + 块槽位(块值));
     } 否则 {

@@ -25,7 +25,7 @@
     变量 h: 字符串 = 聊天样式();
     h = h + "<div class=\"qic\"><div class=\"qic-head\">" + 转义HTML(标题) + "</div>";
     h = h + "<div class=\"qic-log\" id=\"qiclog\">";
-    如果 (字符串::字节长度(欢迎语) > 0) {
+    如果 (字符串.字节长度(欢迎语) > 0) {
         h = h + "<div class=\"qic-m ai\"><div class=\"qic-b\">" + 转义HTML(欢迎语) + "</div></div>";
     }
     h = h + "</div>";

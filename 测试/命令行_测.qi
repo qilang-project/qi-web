@@ -24,7 +24,7 @@
 }
 
 函数 清环境() {
-    对于 键 在 ["HOST", "PORT", "T_CONFIG", "T_DB", "T_DB2", "T_INT", "T_RELOAD", "LIVE_RELOAD", "T_WEB_DIR", "WEB_DIR", "T_SKELETON", "SKELETON", "T_KEY"] { 系统.设置环境变量(键, ""); }
+    遍历 ["HOST", "PORT", "T_CONFIG", "T_DB", "T_DB2", "T_INT", "T_RELOAD", "LIVE_RELOAD", "T_WEB_DIR", "WEB_DIR", "T_SKELETON", "SKELETON", "T_KEY"] 取 键 { 系统.设置环境变量(键, ""); }
 }
 
 函数 测_写法() : 整数 {

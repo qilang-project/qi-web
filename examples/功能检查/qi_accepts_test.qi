@@ -4,10 +4,10 @@
 
 函数 处理api(上下文值: 上下文) : 响应 {
     变量 best: 字符串 = 优先接受(上下文值, "json,html,text")
-    如果 (字符串::等于(best, "json") == 1) {
+    如果 (字符串.等于(best, "json") == 1) {
         返回 JSON("{\"format\":\"json\"}")
     }
-    如果 (字符串::等于(best, "html") == 1) {
+    如果 (字符串.等于(best, "html") == 1) {
         返回 HTML("<h1>html</h1>")
     }
     返回 文本("text")
