@@ -101,6 +101,24 @@ function runCmd(c: Command): void {
     s += '; samesite=' + (c.sameSite || 'Lax');
     if (location.protocol === 'https:') s += '; secure';
     document.cookie = s;
+  } else if (c.type === 'lang') {
+    // 无刷新切换语言：同步 <html lang>、写入语言 Cookie、更新重连订阅载荷并派发 qi:lang 事件
+    const lang = String(c.value || '').trim();
+    if (lang) {
+      document.documentElement.setAttribute('lang', lang);
+      if (c.name) {
+        let s = encodeURIComponent(c.name) + '=' + encodeURIComponent(lang);
+        s += '; path=' + (c.path || '/');
+        if (c.maxAge != null) s += '; max-age=' + c.maxAge;
+        s += '; samesite=' + (c.sameSite || 'Lax');
+        if (location.protocol === 'https:') s += '; secure';
+        document.cookie = s;
+      }
+      if (cfg.sub && typeof cfg.sub === 'object') {
+        cfg.sub.lang = lang;
+      }
+      try { window.dispatchEvent(new CustomEvent('qi:lang', { detail: { lang } })); } catch { /* 旧浏览器 */ }
+    }
   } else if (c.type === 'event') {
     let d: unknown = null;
     try { d = JSON.parse(c.payloadText || 'null'); } catch { /* 载荷不是 JSON 就当 null */ }

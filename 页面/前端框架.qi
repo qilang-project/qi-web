@@ -259,7 +259,7 @@
 // 快速生成单文件 QiUI 应用页响应（内联 qiui.css 与 qiui-app.js，零外部依赖）
 公开 函数 前端应用页(标题: 字符串, 头部扩展: 字符串, 主体: 字符串, 脚本代码: 字符串) : 响应 {
     变量 脚: 字符串 = 如果 脚本代码 != "" { "<script>\n" + 脚本代码 + "\n</script>\n" } 否则 { "" };
-    变量 页: 字符串 = "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
+    变量 页: 字符串 = "<!DOCTYPE html>\n<html lang=\"" + 转义HTML(当前语言()) + "\">\n<head>\n"
         + "<meta charset=\"UTF-8\">\n"
         + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
         + "<title>" + 标题 + "</title>\n"
@@ -279,7 +279,7 @@
 // 单文件 QiUI 应用页（显式指定首屏骨架屏预设或自定义 HTML）
 公开 函数 前端应用页带骨架屏(标题: 字符串, 头部扩展: 字符串, 主体: 字符串, 脚本代码: 字符串, 骨架预设或HTML: 字符串) : 响应 {
     变量 脚: 字符串 = 如果 脚本代码 != "" { "<script>\n" + 脚本代码 + "\n</script>\n" } 否则 { "" };
-    变量 页: 字符串 = "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
+    变量 页: 字符串 = "<!DOCTYPE html>\n<html lang=\"" + 转义HTML(当前语言()) + "\">\n<head>\n"
         + "<meta charset=\"UTF-8\">\n"
         + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
         + "<title>" + 标题 + "</title>\n"

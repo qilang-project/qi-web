@@ -52,7 +52,7 @@ export interface Command {
   ops?: JsOp[];
   /** type==="patch"：1 = replaceState（不进历史），给搜索框那种高频同步用 */
   replace?: number;
-  /** type==="cookie"：写一个非 HttpOnly 的 cookie（LiveView 事件回不了 Set-Cookie）*/
+  /** type==="cookie" / "lang"：写一个非 HttpOnly 的 cookie（LiveView 事件回不了 Set-Cookie）；lang 同时更新 <html lang> */
   value?: string;
   path?: string;
   maxAge?: number;

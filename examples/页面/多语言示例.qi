@@ -1,0 +1,175 @@
+// qi-web 多语言（i18n）示例：
+// 演示 HTTP 路由多语言自动协商 + LiveView 带请求实时块路由无刷新热切语言。
+//
+// 运行方式：
+//   qi run examples/页面/多语言示例.qi
+//   浏览器打开 http://127.0.0.1:43928/
+//   或测试 API：
+//     curl -H "Accept-Language: en-US,en;q=0.9" http://127.0.0.1:43928/api/greeting?name=Qi
+//     curl "http://127.0.0.1:43928/api/greeting?lang=zh-CN&name=小奇"
+包 主程序;
+
+导入 标准库.字符串;
+导入 标准库.JSON 作为 J;
+导入 Web::{
+    应用, 上下文, 响应, HTML块, 多语言配置,
+    创建应用, JSON,
+    默认多语言配置, 注册多语言词典, 设置默认语言,
+    当前语言, 设置当前语言, 翻译, 带参翻译, 格式化复数,
+    构建实时语言载荷, 从实时请求取语言, 实时指令, 指令_设置语言, 指令_标题
+};
+
+常量 监听主机: 字符串 = "127.0.0.1";
+常量 监听端口: 整数 = 43928;
+
+函数 获取多语言配置() : 多语言配置 {
+    返回 默认多语言配置("", "zh-CN");
+}
+
+函数 注册示例词典() {
+    设置默认语言("zh-CN");
+    注册多语言词典("zh-CN", `{
+        "page": {
+            "title": "奇语多语言实时工作台",
+            "heading": "多语言实时演示",
+            "subtitle": "点击下方按钮即可无刷新切换整页语言并同步浏览器 Cookie 与 html[lang]。",
+            "lang_label": "当前语言：{lang}",
+            "add_item": "增加一条待办",
+            "reset": "清空"
+        },
+        "greeting": "你好，{name}！欢迎使用 qi-web 国际化。",
+        "tasks": {
+            "zero": "目前还没有待办事项",
+            "one": "当前共有 1 项待办",
+            "other": "当前共有 {count} 项待办"
+        }
+    }`);
+    注册多语言词典("en-US", `{
+        "page": {
+            "title": "Qi i18n Live Workspace",
+            "heading": "Live Multi-Language Demo",
+            "subtitle": "Click a button below to switch locale without reload and sync Cookie + html[lang].",
+            "lang_label": "Active locale: {lang}",
+            "add_item": "Add Task",
+            "reset": "Clear"
+        },
+        "greeting": "Hello, {name}! Welcome to qi-web i18n.",
+        "tasks": {
+            "one": "You have 1 task",
+            "other": "You have {count} tasks"
+        }
+    }`);
+}
+
+// 普通 HTTP JSON 接口：多语言中间件已按 ?lang= > Cookie > Accept-Language > 默认语言设置任务上下文
+函数 处理器_问候接口(上下文值: 上下文) : 响应 {
+    变量 名字: 字符串 = 上下文值.查询参数("name");
+    如果 (字符串.字节长度(名字) == 0) {
+        名字 = "Qi";
+    }
+    变量 参数表 = 新建 字典<字符串, 字符串> { "name" => 名字 };
+    变量 根: 整数 = J.创建对象();
+    J.设置字符串(根, "lang", 当前语言());
+    J.设置字符串(根, "message", 带参翻译("greeting", 参数表));
+    J.设置字符串(根, "confirm_ok", 翻译("qi.confirm.ok"));
+    变量 文本: 字符串 = J.转字符串(根);
+    J.删除(根);
+    返回 JSON(文本);
+}
+
+// ── LiveView 带请求实时块路由（无刷新热切语言）──
+
+函数 订阅载荷(上下文值: 上下文) : 字符串 {
+    返回 构建实时语言载荷(上下文值, 获取多语言配置());
+}
+
+函数 准入(载荷JSON: 字符串) : 字符串 {
+    返回 "demo-user";
+}
+
+函数 初始状态(身份: 字符串, 载荷JSON: 字符串) : 整数 {
+    变量 状态: 整数 = J.创建对象();
+    变量 语言: 字符串 = 从实时请求取语言(载荷JSON, 获取多语言配置());
+    J.设置字符串(状态, "lang", 语言);
+    J.设置整数(状态, "count", 1);
+    设置当前语言(语言);
+    返回 状态;
+}
+
+函数 页面头部(状态: 整数) : 字符串 {
+    设置当前语言(J.获取字符串(状态, "lang"));
+    返回 "<title>${翻译("page.title")}</title>\n";
+}
+
+函数 渲染页面(状态: 整数) : HTML块 {
+    变量 语言: 字符串 = J.获取字符串(状态, "lang");
+    变量 数量: 整数 = J.获取整数(状态, "count");
+    设置当前语言(语言);
+
+    变量 语言参 = 新建 字典<字符串, 字符串> { "lang" => 语言 };
+    变量 空参 = 新建 字典<字符串, 字符串>();
+    变量 中文激活: 字符串 = 如果 语言 == "zh-CN" { "" } 否则 { "ghost" };
+    变量 英文激活: 字符串 = 如果 语言 == "en-US" { "" } 否则 { "ghost" };
+
+    返回 HTML {
+        <main class="qi-card">
+            <div class="qi-bar">
+                <h1>{翻译("page.heading")}</h1>
+                <div class="qi-row">
+                    <button class={中文激活} data-click="切换语言" data-value-lang="zh-CN">简体中文</button>
+                    <button class={英文激活} data-click="切换语言" data-value-lang="en-US">English</button>
+                </div>
+            </div>
+            <p class="qi-muted">{翻译("page.subtitle")}</p>
+            <p><span class="qi-badge">{带参翻译("page.lang_label", 语言参)}</span></p>
+            <p>{格式化复数("tasks", 数量, 空参)}</p>
+            <div class="qi-row">
+                <button data-click="加一项">{翻译("page.add_item")}</button>
+                <button class="ghost" data-click="清零">{翻译("page.reset")}</button>
+            </div>
+        </main>
+    };
+}
+
+函数 处理事件(状态: 整数, 事件名: 字符串, 载荷JSON: 字符串) : 整数 {
+    如果 (字符串.等于(事件名, "切换语言") == 1) {
+        变量 载荷: 整数 = J.解码(载荷JSON);
+        如果 (载荷 > 0) {
+            变量 新语言: 字符串 = J.获取字符串(载荷, "lang");
+            J.删除(载荷);
+            如果 (字符串.字节长度(新语言) > 0) {
+                J.设置字符串(状态, "lang", 新语言);
+                设置当前语言(新语言);
+                实时指令(状态, 指令_设置语言(新语言, "qi_lang"));
+                实时指令(状态, 指令_标题(翻译("page.title")));
+            }
+        }
+    } 否则如果 (字符串.等于(事件名, "加一项") == 1) {
+        J.设置整数(状态, "count", J.获取整数(状态, "count") + 1);
+    } 否则如果 (字符串.等于(事件名, "清零") == 1) {
+        J.设置整数(状态, "count", 0);
+    }
+    返回 状态;
+}
+
+函数 处理参数(状态: 整数, 路径: 字符串, 查询JSON: 字符串) : 整数 {
+    返回 状态;
+}
+
+函数 处理消息(状态: 整数, 消息名: 字符串, 载荷JSON: 字符串) : 整数 {
+    返回 状态;
+}
+
+函数 入口() {
+    注册示例词典();
+    打印行("多语言示例启动：http://${监听主机}:${整数转字符串(监听端口)}/");
+    打印行("问候接口：http://${监听主机}:${整数转字符串(监听端口)}/api/greeting?name=Qi");
+
+    创建应用()
+        .配置(监听主机, 监听端口)
+        .按配置启用多语言(获取多语言配置())
+        .获取("/api/greeting", 处理器_问候接口)
+        .带请求实时块路由("/", 订阅载荷, 准入, 初始状态,
+            渲染页面, 处理事件, 处理参数, 处理消息, 页面头部)
+        .运行();
+}

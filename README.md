@@ -66,7 +66,7 @@ curl http://127.0.0.1:43719/users/7      # {"id":7}
 | 目录 | 内容 |
 | --- | --- |
 | `核心/` | 请求、上下文、响应、路由、匹配器、服务器、中间件、控制器、静态文件、配置、日志、链式写法 |
-| `页面/` | HTML 块、布局、组件、表单、上传、分页、数据表、资源后台、PDF、QiUI 前端框架与热重载 |
+| `页面/` | HTML 块、布局、多语言（i18n）、组件、表单、上传、分页、数据表、资源后台、PDF、QiUI 前端框架与热重载 |
 | `实时/` | 实时页面（LiveView）、实时 JSON、广播、消息、组件、流、语音、SSE 事件流 |
 | `用户/` | 会话、持久会话、CSRF、认证、账户、用户偏好 |
 | `数据/` | 语句、查询、仓储、迁移、建表 |
@@ -138,6 +138,7 @@ curl http://127.0.0.1:43719/users/7      # {"id":7}
 | 分组、参数、中间件 | `examples/入门/路由分组.qi`、`examples/入门/自定义中间件.qi` |
 | 会话与上传 | `examples/入门/会话示例.qi`、`examples/入门/上传示例.qi` |
 | HTML 模板 | `examples/页面/HTML模板语法.qi` |
+| 多语言（i18n） | `examples/页面/多语言示例.qi` |
 | 实时页面 | `examples/实时/实时_计数器.qi`、`examples/实时/实时_表单校验.qi` |
 | AI 流式聊天 | `examples/实时/llm_聊天_SSE.qi` |
 | WebSocket | `examples/实时/WebSocket示例.qi` |
@@ -996,6 +997,36 @@ API：
 - **服务端零延迟 HTML 片段拼装（`<!--#include file="views/xxx.html"-->` / `<!--#引入 文件="views/xxx.html"-->`）**：`托管单页应用` 自动展开（最多 8 层嵌套，防 `..` 路径穿越，首屏零额外请求，与 `启用骨架屏` / 热重载 / 版本检查自动联动）；也可直接调 `展开页面片段(原文HTML, 根目录)`。
 - **客户端按需加载（`q-include` / `奇-引入`）**：`<div q-include="/static/views/admin.html" q-include-skeleton="card"></div>` 或 `:q-include="activeView"`，内置内存缓存（`Qi.preloadInclude` / `Qi.clearIncludeCache`），加载后自动绑定父 `q-scope` 并注册片段内的组件。
 - **13 个开箱即用现代组件**（Light DOM，亮/暗主题与移动端自适应）：`<qi-card>`、`<qi-badge>`、`<qi-modal size="sm|md|lg|xl">`、`<qi-tabs>`、`<qi-segmented>`、`<qi-kpi-group>` + `<qi-kpi>`、`<qi-popover>`、`<qi-drawer>`、`<qi-select searchable>`、`<qi-empty>`、`<qi-theme-toggle>`、`<qi-agent-message>`、`<qi-skeleton>`。
+
+## 多语言（i18n，`页面/多语言.qi`）
+
+内置线程安全的多语言支持：自动扫描 `.json` / `.yaml` / `.yml` / `.toml` 词典目录（嵌套对象自动扁平化为点号键如 `nav.home`），按 RFC 7231 `Accept-Language` 权重协商语言，基于 `标准库.任务存储` 实现每请求/每协程严格隔离，支持占位符插值、复数格式化与 LiveView 无刷新热切语言。
+
+```qi
+导入 Web::{
+    应用, 上下文, 响应, 创建应用, JSON,
+    当前语言, 翻译, 带参翻译, 格式化复数
+};
+
+函数 问候(上下文值: 上下文) : 响应 {
+    变量 参数 = 新建 字典<字符串, 字符串> { "name" => "小奇" };
+    返回 JSON("{\"lang\":\"${当前语言()}\",\"msg\":\"${带参翻译("greeting", 参数)}\"}");
+}
+
+函数 入口() {
+    创建应用()
+        .配置("127.0.0.1", 43928)
+        .启用多语言("./locales", "zh-CN")   // 自动加载目录并挂载 多语言中间件
+        .获取("/api/greeting", 问候)
+        .运行();
+}
+```
+
+- **协商优先级**：`?lang=` 查询参数 > Cookie `qi_lang` > `Accept-Language` 请求头（完整解析 `;q=0.x` 权重并跳过 `q=0`）> 默认语言。通过 `?lang=` 显式切换时自动写入 `Set-Cookie`（不覆盖业务已有 Cookie），并在响应头合并追加 `Vary: Accept-Language`。
+- **回退链**：目标语言精确匹配（如 `zh-TW`）→ 主语言前缀（`zh`）→ 默认语言（`zh-CN`）→ `qi-web` 内置默认词表（`qi.confirm.ok` / `qi.confirm.cancel` / `qi.pagination.prev` / `qi.pagination.next` / `qi.offline` / `qi.loading` / `qi.form.required` 等）→ 原键（永不返空串）。
+- **自定义配置与热重载**：`默认多语言配置(目录, 默认语言)` + `应用.按配置启用多语言(配置值)`；单文件程序可用 `注册多语言词典(语言码, 词典JSON)`；磁盘词典变更可调 `重载多语言目录()` 原子切表。
+- **复数格式化**：`格式化复数("tasks", 数量, 参数表)` 按 `0 → .zero`、`1 → .one`、其余 `→ .other`（逐语言层回退，避免部分复数定义跨语言串味）并自动注入 `{count}`。
+- **LiveView 无刷新热切语言**：配合 `带请求实时块路由`，在 `订阅载荷` 用 `构建实时语言载荷(上下文值, 配置值)`、在 `初始状态` 用 `从实时请求取语言(载荷JSON, 配置值)`、在 `渲染` 开头调 `设置当前语言(语言)`；切语言事件中下发 `实时指令(状态, 指令_设置语言(新语言, "qi_lang"))`，浏览器端无刷新同步 `<html lang>`、`document.cookie`、重连订阅载荷并派发 `qi:lang` 事件。完整示例见 `examples/页面/多语言示例.qi`。
 
 ## 骨架屏选项（骨架屏.qi）
 
