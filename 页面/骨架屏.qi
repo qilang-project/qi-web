@@ -94,11 +94,11 @@
         + `@media(max-width:900px){#qi-boot-skeleton .qi-bsk-dash{grid-template-columns:1fr}#qi-boot-skeleton .qi-bsk-side{display:none}#qi-boot-skeleton .qi-bsk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}`
         + `@media(max-width:640px){#qi-boot-skeleton .qi-bsk-grid{grid-template-columns:1fr}#qi-boot-skeleton .qi-bsk-main{padding:14px}}`
         + `@media(prefers-reduced-motion:reduce){#qi-boot-skeleton .qi-skel{animation:none;background:var(--qi-skel-base)}#qi-boot-skeleton{transition:none}}`
-        + `</style>\n`;
+        + `</style>` + "\n";
 }
 
 函数 首屏骨架主题脚本() : 字符串 {
-    返回 `<script>(function(){try{var t=localStorage.getItem('qi-theme')||document.documentElement.getAttribute('data-theme');var el=document.getElementById('qi-boot-skeleton');if(!el)return;if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches)){el.classList.add('qi-skel-dark')}}catch(e){}})();</script>\n`;
+    返回 `<script>(function(){try{var t=localStorage.getItem('qi-theme')||document.documentElement.getAttribute('data-theme');var el=document.getElementById('qi-boot-skeleton');if(!el)return;if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches)){el.classList.add('qi-skel-dark')}}catch(e){}})();</script>` + "\n";
 }
 
 // 将预设名或自定义 HTML 渲染为骨架主体 HTML 片段
@@ -182,7 +182,7 @@
     变量 样: 字符串 = 首屏骨架样式标签();
     变量 遮罩: 字符串 = `<div id="qi-boot-skeleton" data-qi-boot-skeleton="1" role="status" aria-busy="true" aria-label="页面加载中">`
         + 骨架预设HTML(预设或HTML)
-        + `</div>\n`
+        + `</div>` + "\n"
         + 首屏骨架主题脚本();
 
     变量 结: 字符串 = 原文HTML;
