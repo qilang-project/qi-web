@@ -313,6 +313,11 @@
     返回 块属性(块值, "data-key", 键);
 }
 
+// LiveView 定向加载指示器：事件等待服务端回帧期间，给匹配选择器的元素挂 .qi-indicator-active
+公开 函数 块指示器(块值: HTML块, 选择器: 字符串) : HTML块 {
+    返回 块属性(块值, "data-indicator", 选择器);
+}
+
 函数 __qi_html循环块(构建: 函数(): HTML块) : HTML块 {
     返回 构建();
 }

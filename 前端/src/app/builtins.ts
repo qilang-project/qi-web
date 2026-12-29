@@ -4,6 +4,7 @@
  *   <qi-badge variant="accent|ok|warn|danger|plain">  语义标签
  *   <qi-modal :open="show" title="..." @close="show = false">  支持 Esc 与遮罩关闭的弹窗
  *   <qi-tabs :value="tab" :items="[{id,label}]" @change="tab = $event.detail">  标签页切换栏
+ *   <qi-skeleton :loading="busy" variant="text|rect|circle|card|kpi|table|list|chart">  骨架屏占位/加载包裹组件
  */
 import { define } from './component';
 import { each, html } from './template';
@@ -255,6 +256,148 @@ export function registerBuiltinComponents(): void {
           qiRich(box, p.answer, props.actionUrl || '');
           return box;
         }}
+      </div>
+    `;
+  });
+
+  // 7. <qi-skeleton> 局部骨架屏占位与加载态切换组件
+  define<{
+    loading?: boolean | string;
+    variant?: string;
+    lines?: number | string;
+    rows?: number | string;
+    cols?: number | string;
+    count?: number | string;
+    width?: string;
+    height?: string;
+    radius?: string;
+    animated?: boolean | string;
+  }>('qi-skeleton', (props, { slots }) => {
+    const hasSlot = slots.has();
+    const parseBool = (v: unknown, fallback: boolean): boolean => {
+      if (v === undefined || v === null) return fallback;
+      if (typeof v === 'string') {
+        const s = v.trim().toLowerCase();
+        if (s === 'false' || s === '0' || s === 'no' || s === 'off') return false;
+        if (s === 'true' || s === '1' || s === 'yes' || s === 'on' || s === '') return true;
+      }
+      return Boolean(v);
+    };
+    const clampInt = (v: unknown, fallback: number, min = 1, max = 20): number => {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.max(min, Math.min(max, Math.floor(n)));
+    };
+    const isLoading = () => parseBool(props.loading, !hasSlot);
+    const barClass = () => 'qi-skel' + (parseBool(props.animated, true) ? '' : ' is-static');
+
+    const renderPlaceholder = () => {
+      const v = String(props.variant || 'text').trim().toLowerCase();
+      const cls = barClass();
+      const baseStyle: Record<string, string> = {};
+      if (props.radius) baseStyle.borderRadius = String(props.radius);
+
+      if (v === 'circle') {
+        const size = String(props.width || props.height || '40px');
+        return html`<span class=${cls + ' qi-skel-circle'} style=${{ width: size, height: size }}></span>`;
+      }
+
+      if (v === 'rect' || v === 'chart') {
+        const h = String(props.height || (v === 'chart' ? '220px' : '120px'));
+        const w = String(props.width || '100%');
+        return html`<div class=${cls} style=${{ ...baseStyle, width: w, height: h }}></div>`;
+      }
+
+      if (v === 'kpi') {
+        const count = clampInt(props.count ?? props.cols, 4, 1, 8);
+        const items = Array.from({ length: count }, (_, i) => i);
+        return html`
+          <div class="qi-skel-kpis" style=${{ '--qi-skel-cols': String(count) }}>
+            ${items.map(() => html`
+              <div class="qi-skel-card">
+                <span class=${cls} style="width:46%;height:12px"></span>
+                <span class=${cls} style="width:72%;height:26px"></span>
+                <span class=${cls} style="width:54%;height:12px"></span>
+              </div>
+            `)}
+          </div>
+        `;
+      }
+
+      if (v === 'table') {
+        const rows = clampInt(props.rows, 4, 1, 20);
+        const cols = clampInt(props.cols, 4, 1, 10);
+        const rArr = Array.from({ length: rows }, (_, i) => i);
+        const cArr = Array.from({ length: cols }, (_, i) => i);
+        return html`
+          <div class="qi-skel-table">
+            <div class="qi-skel-tr" style=${{ '--qi-skel-cols': String(cols) }}>
+              ${cArr.map(() => html`<span class=${cls} style="height:12px;width:65%"></span>`)}
+            </div>
+            ${rArr.map((ri) => html`
+              <div class="qi-skel-tr" style=${{ '--qi-skel-cols': String(cols) }}>
+                ${cArr.map((ci) => html`<span class=${cls} style=${{ height: '14px', width: (ci === cols - 1 ? ((ri % 2 === 0 ? 72 : 58) + '%') : '88%') }}></span>`)}
+              </div>
+            `)}
+          </div>
+        `;
+      }
+
+      if (v === 'list') {
+        const rows = clampInt(props.rows ?? props.lines, 4, 1, 20);
+        const rArr = Array.from({ length: rows }, (_, i) => i);
+        return html`
+          <div class="qi-skel-card">
+            ${rArr.map((i) => html`
+              <div class="qi-skel-list-item">
+                <span class=${cls + ' qi-skel-circle'} style="width:34px;height:34px"></span>
+                <div class="qi-skel-list-body">
+                  <span class=${cls} style=${{ width: (36 + (i % 3) * 12) + '%', height: '14px' }}></span>
+                  <span class=${cls} style=${{ width: (66 + (i % 2) * 16) + '%', height: '12px' }}></span>
+                </div>
+              </div>
+            `)}
+          </div>
+        `;
+      }
+
+      if (v === 'card') {
+        const lines = clampInt(props.lines, 3, 1, 12);
+        const lArr = Array.from({ length: lines }, (_, i) => i);
+        return html`
+          <div class="qi-skel-card">
+            <span class=${cls} style="width:42%;height:18px"></span>
+            ${lArr.map((i) => html`
+              <span class=${cls} style=${{ width: i === lines - 1 && lines > 1 ? '64%' : '100%', height: '13px' }}></span>
+            `)}
+          </div>
+        `;
+      }
+
+      // 默认 'text'
+      const lines = clampInt(props.lines, 3, 1, 12);
+      const lArr = Array.from({ length: lines }, (_, i) => i);
+      const customW = props.width ? String(props.width) : '';
+      const customH = props.height ? String(props.height) : '14px';
+      return html`
+        <div class="qi-skel-group">
+          ${lArr.map((i) => html`
+            <span class=${cls} style=${{
+              ...baseStyle,
+              width: customW || (i === lines - 1 && lines > 1 ? '62%' : '100%'),
+              height: customH,
+            }}></span>
+          `)}
+        </div>
+      `;
+    };
+
+    return html`
+      <div class="qi-skel-wrap" aria-busy=${() => (isLoading() ? 'true' : null)}>
+        ${() => (isLoading() ? html`<div class="qi-skel-view" role="status" aria-label="加载中">${renderPlaceholder()}</div>` : null)}
+        ${hasSlot
+          ? html`<div class="qi-skel-slot" style=${() => ({ display: isLoading() ? 'none' : '' })}><slot></slot></div>`
+          : null}
       </div>
     `;
   });

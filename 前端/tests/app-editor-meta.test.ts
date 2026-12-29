@@ -39,6 +39,7 @@ describe('QiUI 编辑器元数据（qiui.d.ts 与 qiui.html-data.json）', () =>
       'qi-tabs',
       'qi-theme-toggle',
       'qi-agent-message',
+      'qi-skeleton',
     ]) {
       expect(tagNames.has(builtin), `html-data 缺少内置标签 <${builtin}>`).toBe(true);
     }
@@ -56,11 +57,14 @@ describe('QiUI 编辑器元数据（qiui.d.ts 与 qiui.html-data.json）', () =>
       'q-link',
       'q-component',
       'q-cloak',
+      'q-skeleton',
       '@click',
       '@submit.prevent',
       ':class',
       ':style',
       'data-qi-manual',
+      'data-qi-skeleton',
+      'data-qi-skeleton-manual',
     ]) {
       expect(attrNames.has(attr), `html-data 缺少指令 ${attr}`).toBe(true);
     }

@@ -1,0 +1,330 @@
+// Qi Web - 骨架屏选项（首屏零白屏注入 + LiveView / HTML块 服务端骨架助手）
+//
+// 两层能力互补：
+//   1. 首屏防白屏选项：
+//        应用值 = 应用值.托管单页应用("./web", "/api").启用骨架屏("dashboard");
+//        // 或直接 托管单页应用带骨架屏("./web", "/api", "dashboard")
+//      服务端在首屏 HTML 响应里直接内联轻量样式与骨架层（同步识别 localStorage('qi-theme')
+//      与系统暗色模式，首帧 0ms 呈现、无白屏闪烁）；QiUI 挂载完成后平滑淡出，或配合
+//      <html data-qi-skeleton-manual> 在首屏接口返回后由业务调用 Qi.skeleton.hide() 撤除。
+//
+//   2. LiveView / SSR 服务端 HTML块 骨架助手：
+//        骨架块("120px", "18px") / 骨架圆形("36px") / 骨架文本(3)
+//        骨架卡片(3) / 骨架表格(4, 5) / 骨架预设("dashboard")
+//      用于 LiveView 在 实时异步 加载期间返回占位块，数据就绪后由结构化 diff 自动替换。
+
+包 Web;
+
+导入 标准库.字符串;
+导入 标准库.同步;
+导入 标准库.文件 作为 文件;
+导入 标准库.输入输出 作为 IO;
+
+变量 _骨架锁: 整数 = 同步.创建锁();
+变量 _骨架配置: 字符串 = "";
+
+函数 是关闭值(值: 字符串) : 整数 {
+    变量 小: 字符串 = 值.去空白().转小写();
+    如果 (小 == "off" 或 小 == "none" 或 小 == "false" 或 小 == "0") { 返回 1; }
+    返回 0;
+}
+
+// 为当前应用启用首屏骨架屏选项（预设名：dashboard / page / card / list / detail，或以 "<" 开头的自定义 HTML；
+// 传 "" 默认 "page"；传 "off" / "none" / "false" 关闭）。
+公开 函数 启用骨架屏(应用值: 应用, 预设或HTML: 字符串) : 应用 {
+    变量 净: 字符串 = 预设或HTML.去空白();
+    同步.加锁(_骨架锁);
+    如果 (是关闭值(净) == 1) {
+        _骨架配置 = "";
+    } 否则 如果 (净.为空) {
+        _骨架配置 = "page";
+    } 否则 {
+        _骨架配置 = 净;
+    }
+    同步.解锁(_骨架锁);
+    返回 应用值;
+}
+
+// 关闭应用级首屏骨架屏注入（常用于测试清理或按条件回退）
+公开 函数 关闭骨架屏() {
+    同步.加锁(_骨架锁);
+    _骨架配置 = "";
+    同步.解锁(_骨架锁);
+}
+
+公开 函数 骨架屏已开启() : 整数 {
+    同步.加锁(_骨架锁);
+    变量 开: 整数 = 如果 _骨架配置.为空 { 0 } 否则 { 1 };
+    同步.解锁(_骨架锁);
+    返回 开;
+}
+
+公开 函数 当前骨架屏配置() : 字符串 {
+    同步.加锁(_骨架锁);
+    变量 结: 字符串 = _骨架配置;
+    同步.解锁(_骨架锁);
+    返回 结;
+}
+
+// ── 首屏零闪烁内联样式与预设骨架 HTML ────────────────────────────
+
+函数 首屏骨架样式标签() : 字符串 {
+    返回 `<style id="qi-boot-skeleton-style">`
+        + `@keyframes qi-bsk-sh{0%{background-position:200% 0}100%{background-position:-200% 0}}`
+        + `#qi-boot-skeleton{position:fixed;inset:0;z-index:99990;overflow:hidden;--qi-skel-bg:var(--bg,var(--qi-bg,#f4f6fb));--qi-skel-surface:var(--bg-card,var(--qi-surface,#fff));--qi-skel-border:var(--border,var(--qi-line,rgba(148,163,184,.24)));--qi-skel-base:rgba(148,163,184,.22);--qi-skel-shine:rgba(255,255,255,.65);background:var(--qi-skel-bg);opacity:1;transition:opacity .2s ease,visibility .2s ease}`
+        + `#qi-boot-skeleton.qi-skel-dark,[data-theme="dark"] #qi-boot-skeleton,.dark #qi-boot-skeleton{--qi-skel-bg:var(--bg,var(--qi-bg,#0b101b));--qi-skel-surface:var(--bg-card,var(--qi-surface,#131c2e));--qi-skel-border:var(--border,var(--qi-line,rgba(148,163,184,.16)));--qi-skel-base:rgba(148,163,184,.16);--qi-skel-shine:rgba(255,255,255,.08)}`
+        + `@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) #qi-boot-skeleton{--qi-skel-bg:var(--bg,var(--qi-bg,#0b101b));--qi-skel-surface:var(--bg-card,var(--qi-surface,#131c2e));--qi-skel-border:var(--border,var(--qi-line,rgba(148,163,184,.16)));--qi-skel-base:rgba(148,163,184,.16);--qi-skel-shine:rgba(255,255,255,.08)}}`
+        + `#qi-boot-skeleton.is-leaving{opacity:0;visibility:hidden;pointer-events:none}`
+        + `#qi-boot-skeleton .qi-skel{display:block;width:100%;height:14px;border-radius:8px;background:linear-gradient(90deg,var(--qi-skel-base) 25%,var(--qi-skel-shine) 50%,var(--qi-skel-base) 75%);background-size:200% 100%;animation:qi-bsk-sh 1.4s ease-in-out infinite}`
+        + `#qi-boot-skeleton .qi-skel-circle{border-radius:999px;flex:none}`
+        + `#qi-boot-skeleton .qi-bsk-dash{display:grid;grid-template-columns:224px minmax(0,1fr);height:100%}`
+        + `#qi-boot-skeleton .qi-bsk-side{padding:18px 14px;border-right:1px solid var(--qi-skel-border);background:var(--qi-skel-surface);display:flex;flex-direction:column;gap:20px}`
+        + `#qi-boot-skeleton .qi-bsk-brand{display:flex;align-items:center;gap:10px;padding:4px 6px}`
+        + `#qi-boot-skeleton .qi-bsk-nav{display:flex;flex-direction:column;gap:10px}`
+        + `#qi-boot-skeleton .qi-bsk-main{padding:20px 26px;display:flex;flex-direction:column;gap:16px;min-width:0}`
+        + `#qi-boot-skeleton .qi-bsk-page{max-width:var(--qi-width,960px);margin:0 auto;padding:24px 20px;display:flex;flex-direction:column;gap:16px}`
+        + `#qi-boot-skeleton .qi-bsk-top{display:flex;justify-content:space-between;align-items:center;gap:12px}`
+        + `#qi-boot-skeleton .qi-bsk-actions{display:flex;gap:8px}`
+        + `#qi-boot-skeleton .qi-bsk-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}`
+        + `#qi-boot-skeleton .qi-bsk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}`
+        + `#qi-boot-skeleton .qi-bsk-card{display:flex;flex-direction:column;gap:10px;padding:16px 18px;border-radius:12px;background:var(--qi-skel-surface);border:1px solid var(--qi-skel-border)}`
+        + `#qi-boot-skeleton .qi-bsk-row{display:flex;justify-content:space-between;align-items:center;gap:10px}`
+        + `#qi-boot-skeleton .qi-bsk-list-row{display:flex;align-items:center;gap:12px;padding:6px 0}`
+        + `#qi-boot-skeleton .qi-bsk-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}`
+        + `@media(max-width:900px){#qi-boot-skeleton .qi-bsk-dash{grid-template-columns:1fr}#qi-boot-skeleton .qi-bsk-side{display:none}#qi-boot-skeleton .qi-bsk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}`
+        + `@media(max-width:640px){#qi-boot-skeleton .qi-bsk-grid{grid-template-columns:1fr}#qi-boot-skeleton .qi-bsk-main{padding:14px}}`
+        + `@media(prefers-reduced-motion:reduce){#qi-boot-skeleton .qi-skel{animation:none;background:var(--qi-skel-base)}#qi-boot-skeleton{transition:none}}`
+        + `</style>\n`;
+}
+
+函数 首屏骨架主题脚本() : 字符串 {
+    返回 `<script>(function(){try{var t=localStorage.getItem('qi-theme')||document.documentElement.getAttribute('data-theme');var el=document.getElementById('qi-boot-skeleton');if(!el)return;if(t==='dark'||(t!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme:dark)').matches)){el.classList.add('qi-skel-dark')}}catch(e){}})();</script>\n`;
+}
+
+// 将预设名或自定义 HTML 渲染为骨架主体 HTML 片段
+公开 函数 骨架预设HTML(预设或HTML: 字符串) : 字符串 {
+    变量 净: 字符串 = 预设或HTML.去空白();
+    如果 (净.开头是("<")) { 返回 净; }
+    变量 键: 字符串 = 净.转小写();
+
+    如果 (键 == "dashboard") {
+        返回 `<div class="qi-bsk-dash">`
+            + `<aside class="qi-bsk-side">`
+            + `<div class="qi-bsk-brand"><span class="qi-skel qi-skel-circle" style="width:28px;height:28px"></span><span class="qi-skel" style="width:108px;height:18px"></span></div>`
+            + `<div class="qi-bsk-nav">`
+            + `<span class="qi-skel" style="height:34px;width:100%"></span>`
+            + `<span class="qi-skel" style="height:34px;width:88%"></span>`
+            + `<span class="qi-skel" style="height:34px;width:92%"></span>`
+            + `<span class="qi-skel" style="height:34px;width:82%"></span>`
+            + `<span class="qi-skel" style="height:34px;width:76%;margin-top:16px"></span>`
+            + `</div></aside>`
+            + `<main class="qi-bsk-main">`
+            + `<div class="qi-bsk-top"><span class="qi-skel" style="width:180px;height:24px"></span><div class="qi-bsk-actions"><span class="qi-skel" style="width:84px;height:32px"></span><span class="qi-skel" style="width:84px;height:32px"></span></div></div>`
+            + `<div class="qi-bsk-kpis">`
+            + `<div class="qi-bsk-card"><span class="qi-skel" style="width:45%;height:12px"></span><span class="qi-skel" style="width:72%;height:26px"></span><span class="qi-skel" style="width:55%;height:12px"></span></div>`
+            + `<div class="qi-bsk-card"><span class="qi-skel" style="width:45%;height:12px"></span><span class="qi-skel" style="width:68%;height:26px"></span><span class="qi-skel" style="width:50%;height:12px"></span></div>`
+            + `<div class="qi-bsk-card"><span class="qi-skel" style="width:45%;height:12px"></span><span class="qi-skel" style="width:76%;height:26px"></span><span class="qi-skel" style="width:48%;height:12px"></span></div>`
+            + `<div class="qi-bsk-card"><span class="qi-skel" style="width:45%;height:12px"></span><span class="qi-skel" style="width:64%;height:26px"></span><span class="qi-skel" style="width:58%;height:12px"></span></div>`
+            + `</div>`
+            + `<div class="qi-bsk-card qi-bsk-table">`
+            + `<div class="qi-bsk-row"><span class="qi-skel" style="width:160px;height:18px"></span><span class="qi-skel" style="width:96px;height:28px"></span></div>`
+            + `<span class="qi-skel" style="height:40px;width:100%"></span>`
+            + `<span class="qi-skel" style="height:40px;width:100%"></span>`
+            + `<span class="qi-skel" style="height:40px;width:100%"></span>`
+            + `<span class="qi-skel" style="height:40px;width:100%"></span>`
+            + `<span class="qi-skel" style="height:40px;width:94%"></span>`
+            + `</div></main></div>`;
+    }
+
+    如果 (键 == "list") {
+        返回 `<div class="qi-bsk-page">`
+            + `<div class="qi-bsk-top"><span class="qi-skel" style="width:160px;height:24px"></span><span class="qi-skel" style="width:120px;height:34px"></span></div>`
+            + `<div class="qi-bsk-card">`
+            + `<div class="qi-bsk-list-row"><span class="qi-skel qi-skel-circle" style="width:36px;height:36px"></span><div class="qi-bsk-col"><span class="qi-skel" style="width:42%;height:15px"></span><span class="qi-skel" style="width:74%;height:12px"></span></div></div>`
+            + `<div class="qi-bsk-list-row"><span class="qi-skel qi-skel-circle" style="width:36px;height:36px"></span><div class="qi-bsk-col"><span class="qi-skel" style="width:50%;height:15px"></span><span class="qi-skel" style="width:66%;height:12px"></span></div></div>`
+            + `<div class="qi-bsk-list-row"><span class="qi-skel qi-skel-circle" style="width:36px;height:36px"></span><div class="qi-bsk-col"><span class="qi-skel" style="width:38%;height:15px"></span><span class="qi-skel" style="width:80%;height:12px"></span></div></div>`
+            + `<div class="qi-bsk-list-row"><span class="qi-skel qi-skel-circle" style="width:36px;height:36px"></span><div class="qi-bsk-col"><span class="qi-skel" style="width:46%;height:15px"></span><span class="qi-skel" style="width:62%;height:12px"></span></div></div>`
+            + `</div></div>`;
+    }
+
+    如果 (键 == "detail") {
+        返回 `<div class="qi-bsk-page">`
+            + `<div class="qi-bsk-top"><span class="qi-skel" style="width:220px;height:26px"></span><span class="qi-skel" style="width:92px;height:32px"></span></div>`
+            + `<div class="qi-bsk-card"><span class="qi-skel" style="width:100%;height:200px"></span></div>`
+            + `<div class="qi-bsk-card">`
+            + `<span class="qi-skel" style="width:38%;height:18px"></span>`
+            + `<span class="qi-skel" style="width:100%;height:14px"></span>`
+            + `<span class="qi-skel" style="width:96%;height:14px"></span>`
+            + `<span class="qi-skel" style="width:78%;height:14px"></span>`
+            + `</div></div>`;
+    }
+
+    // 默认 page / card
+    返回 `<div class="qi-bsk-page">`
+        + `<div class="qi-bsk-top"><span class="qi-skel" style="width:170px;height:24px"></span><span class="qi-skel" style="width:96px;height:32px"></span></div>`
+        + `<div class="qi-bsk-grid">`
+        + `<div class="qi-bsk-card"><span class="qi-skel" style="width:48%;height:16px"></span><span class="qi-skel" style="width:100%;height:13px"></span><span class="qi-skel" style="width:84%;height:13px"></span></div>`
+        + `<div class="qi-bsk-card"><span class="qi-skel" style="width:44%;height:16px"></span><span class="qi-skel" style="width:100%;height:13px"></span><span class="qi-skel" style="width:76%;height:13px"></span></div>`
+        + `</div>`
+        + `<div class="qi-bsk-card">`
+        + `<span class="qi-skel" style="width:32%;height:18px"></span>`
+        + `<span class="qi-skel" style="width:100%;height:14px"></span>`
+        + `<span class="qi-skel" style="width:95%;height:14px"></span>`
+        + `<span class="qi-skel" style="width:68%;height:14px"></span>`
+        + `</div></div>`;
+}
+
+// 将首屏骨架样式与遮罩层注入任意完整 HTML 文档（幂等：已含 #qi-boot-skeleton 时原样返回）
+公开 函数 注入页面骨架屏(原文HTML: 字符串, 预设或HTML: 字符串) : 字符串 {
+    如果 (是关闭值(预设或HTML) == 1) { 返回 原文HTML; }
+    如果 (原文HTML.包含(`id="qi-boot-skeleton"`)) { 返回 原文HTML; }
+
+    变量 样: 字符串 = 首屏骨架样式标签();
+    变量 遮罩: 字符串 = `<div id="qi-boot-skeleton" data-qi-boot-skeleton="1" role="status" aria-busy="true" aria-label="页面加载中">`
+        + 骨架预设HTML(预设或HTML)
+        + `</div>\n`
+        + 首屏骨架主题脚本();
+
+    变量 结: 字符串 = 原文HTML;
+    变量 头尾位: 整数 = 结.字节查找("</head>");
+    如果 (头尾位 < 0) { 头尾位 = 结.字节查找("</HEAD>"); }
+    如果 (头尾位 >= 0) {
+        结 = 字符串::子串(结, 0, 头尾位) + 样 + 字符串::子串从位置(结, 头尾位);
+    } 否则 {
+        结 = 样 + 结;
+    }
+
+    变量 体起位: 整数 = 结.字节查找("<body");
+    如果 (体起位 < 0) { 体起位 = 结.字节查找("<BODY"); }
+    如果 (体起位 >= 0) {
+        变量 剩余: 字符串 = 字符串::子串从位置(结, 体起位);
+        变量 闭角位: 整数 = 剩余.字节查找(">");
+        如果 (闭角位 >= 0) {
+            变量 插入位: 整数 = 体起位 + 闭角位 + 1;
+            结 = 字符串::子串(结, 0, 插入位) + "\n" + 遮罩 + 字符串::子串从位置(结, 插入位);
+            返回 结;
+        }
+    }
+    返回 结 + 遮罩;
+}
+
+// 读取静态入口 HTML 文件并注入指定骨架屏，返回带 Cache-Control: no-cache 的 HTML 响应
+公开 函数 注入骨架屏文件响应(入口文件: 字符串, 预设或HTML: 字符串) : 响应 {
+    如果 (非 文件.存在(入口文件)) {
+        返回 发送文件(入口文件);
+    }
+    变量 原文: 字符串 = IO.读取文件(入口文件);
+    变量 成品: 字符串 = 注入页面骨架屏(原文, 预设或HTML);
+    返回 设置响应头(HTML(成品), "Cache-Control", "no-cache");
+}
+
+// ── LiveView / SSR 服务端 HTML块 骨架助手 ────────────────────────
+
+函数 净化长度(原: 字符串, 默认值: 字符串) : 字符串 {
+    变量 净: 字符串 = 原.去空白();
+    如果 (净.为空) { 返回 默认值; }
+    如果 (净.包含(";") 或 净.包含("\"") 或 净.包含("'") 或 净.包含("<") 或 净.包含(">")) {
+        返回 默认值;
+    }
+    返回 净;
+}
+
+// 单条矩形骨架占位（如 骨架块("60%", "18px")）
+公开 函数 骨架块(宽: 字符串, 高: 字符串) : HTML块 {
+    变量 w: 字符串 = 净化长度(宽, "100%");
+    变量 h: 字符串 = 净化长度(高, "14px");
+    变量 样式: 字符串 = "width:" + w + ";height:" + h;
+    返回 HTML { <span class="qi-skel" style={样式}></span> };
+}
+
+// 圆形头像 / 图标骨架占位（如 骨架圆形("40px")）
+公开 函数 骨架圆形(尺寸: 字符串) : HTML块 {
+    变量 s: 字符串 = 净化长度(尺寸, "36px");
+    变量 样式: 字符串 = "width:" + s + ";height:" + s;
+    返回 HTML { <span class="qi-skel qi-skel-circle" style={样式}></span> };
+}
+
+// 多行文本骨架（末行自动收短至 62%）
+公开 函数 骨架文本(行数: 整数) : HTML块 {
+    变量 n: 整数 = 如果 行数 <= 0 { 3 } 否则 如果 行数 > 20 { 20 } 否则 { 行数 };
+    变量 子组: HTML块 = 创建片段();
+    变量 i: 整数 = 0;
+    当 (i < n) {
+        变量 w: 字符串 = 如果 (i == n - 1 且 n > 1) { "62%" } 否则 { "100%" };
+        子组 = 块加子块(子组, 骨架块(w, "14px"));
+        i = i + 1;
+    }
+    返回 HTML {
+        <div class="qi-skel-group" role="status" aria-busy="true" aria-label="加载中">{子组}</div>
+    };
+}
+
+// 卡片骨架（标题条 + 多行内容）
+公开 函数 骨架卡片(行数: 整数) : HTML块 {
+    变量 内容: HTML块 = 骨架文本(行数);
+    返回 HTML {
+        <div class="qi-skel-card" role="status" aria-busy="true" aria-label="加载中">
+            {骨架块("42%", "18px")}
+            {内容}
+        </div>
+    };
+}
+
+// 表格骨架（1 行表头 + 行数 × 列数 单元格）
+公开 函数 骨架表格(行数: 整数, 列数: 整数) : HTML块 {
+    变量 r: 整数 = 如果 行数 <= 0 { 4 } 否则 如果 行数 > 20 { 20 } 否则 { 行数 };
+    变量 c: 整数 = 如果 列数 <= 0 { 4 } 否则 如果 列数 > 10 { 10 } 否则 { 列数 };
+    变量 列样式: 字符串 = "--qi-skel-cols:" + 整数转字符串(c);
+
+    变量 头格: HTML块 = 创建片段();
+    变量 ci: 整数 = 0;
+    当 (ci < c) {
+        头格 = 块加子块(头格, 骨架块("65%", "12px"));
+        ci = ci + 1;
+    }
+    变量 诸行: HTML块 = 创建片段();
+    诸行 = 块加子块(诸行, HTML { <div class="qi-skel-tr" style={列样式}>{头格}</div> });
+
+    变量 ri: 整数 = 0;
+    当 (ri < r) {
+        变量 格组: HTML块 = 创建片段();
+        ci = 0;
+        当 (ci < c) {
+            变量 w: 字符串 = 如果 (ci == c - 1) { "68%" } 否则 { "88%" };
+            格组 = 块加子块(格组, 骨架块(w, "14px"));
+            ci = ci + 1;
+        }
+        诸行 = 块加子块(诸行, HTML { <div class="qi-skel-tr" style={列样式}>{格组}</div> });
+        ri = ri + 1;
+    }
+
+    返回 HTML {
+        <div class="qi-skel-table" role="status" aria-busy="true" aria-label="加载中">{诸行}</div>
+    };
+}
+
+// 预设整页骨架作为可复用的 HTML块（LiveView / SSR 页面可用）
+公开 函数 骨架预设(预设名: 字符串) : HTML块 {
+    变量 片段: HTML块 = 块加原文(创建片段(), 骨架预设HTML(预设名));
+    返回 HTML {
+        <div role="status" aria-busy="true" aria-label="加载中">{片段}</div>
+    };
+}
+
+// LiveView 内联加载指示器（放在按钮内随 .qi-loading 自动显隐，或加 id 配合 data-indicator="#id"）
+公开 函数 加载指示器(文案: 字符串) : HTML块 {
+    变量 文本项: 字符串 = 文案.去空白();
+    如果 (文本项.为空) {
+        返回 HTML { <span class="qi-indicator" role="status" aria-live="polite"><span class="qi-spinner" aria-hidden="true"></span></span> };
+    }
+    返回 HTML {
+        <span class="qi-indicator" role="status" aria-live="polite"><span class="qi-spinner" aria-hidden="true"></span><span>{文本项}</span></span>
+    };
+}
+
+// LiveView 定向骨架指示器容器（平时隐藏，由 data-indicator="#容器ID" 触发时自动展示内部骨架块）
+公开 函数 骨架指示器(容器ID: 字符串, 内容: HTML块) : HTML块 {
+    返回 HTML {
+        <div id={容器ID} class="qi-indicator-show" role="status" aria-live="polite">{内容}</div>
+    };
+}

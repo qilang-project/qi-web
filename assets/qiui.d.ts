@@ -537,7 +537,20 @@ declare namespace QiUI {
     /** 渐进 Markdown 与结构化图元/卡片富渲染器。 */
     rich(el: Element, markdown: string, actionUrl?: string): void;
 
-    // ── 路由、主题与 UI 原语 ──
+  export type SkeletonPreset = 'dashboard' | 'page' | 'card' | 'list' | 'detail';
+
+  export interface SkeletonController {
+    /** 首屏骨架屏当前是否可见。 */
+    readonly visible: ReadonlySignal<boolean>;
+    /** 内置首屏骨架预设名称列表。 */
+    readonly presets: readonly SkeletonPreset[];
+    /** 显示首屏骨架屏（预设名或自定义 HTML 片段）。 */
+    show(presetOrHtml?: SkeletonPreset | string): void;
+    /** 平滑淡出并移除首屏骨架屏（immediate=true 立即移除）。 */
+    hide(immediate?: boolean): void;
+  }
+
+  // ── 路由、主题与 UI 原语 ──
     /** 创建轻量前端路由器（支持 `history` / `hash` 模式与 `:param` 参数）。 */
     createRouter(opts?: RouterOptions): Router;
     /** 全局 Light / Dark / System 主题引擎。 */
@@ -556,6 +569,8 @@ declare namespace QiUI {
     createModal(initial?: boolean): ModalController;
     /** 客户端等比压缩图片为 JPEG DataURL（适用于截图/多模态上传）。 */
     compressImage(file: Blob, maxSide?: number, quality?: number): Promise<string>;
+    /** 首屏骨架屏控制器（配合 `启用骨架屏` / `data-qi-skeleton` / `data-qi-skeleton-manual`）。 */
+    readonly skeleton: SkeletonController;
   }
 
   // ── 内置 Web Components 类型映射 ─────────────────────────────────
@@ -593,6 +608,19 @@ declare namespace QiUI {
     actionUrl?: string;
     defaultOpen?: boolean;
   }
+
+  export interface QiSkeletonElement extends QiCustomElement {
+    loading?: boolean | string;
+    variant?: 'text' | 'rect' | 'circle' | 'card' | 'kpi' | 'table' | 'list' | 'chart';
+    lines?: number | string;
+    rows?: number | string;
+    cols?: number | string;
+    count?: number | string;
+    width?: string;
+    height?: string;
+    radius?: string;
+    animated?: boolean | string;
+  }
 }
 
 declare const Qi: QiUI.QiFramework;
@@ -613,4 +641,5 @@ interface HTMLElementTagNameMap {
   'qi-tabs': QiUI.QiTabsElement;
   'qi-theme-toggle': QiUI.QiThemeToggleElement;
   'qi-agent-message': QiUI.QiAgentMessageElement;
+  'qi-skeleton': QiUI.QiSkeletonElement;
 }

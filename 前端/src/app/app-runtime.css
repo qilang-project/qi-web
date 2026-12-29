@@ -415,3 +415,278 @@
   background: #f8fafc;
   cursor: pointer;
 }
+
+/* ── 骨架屏（首屏防白屏 #qi-boot-skeleton + <qi-skeleton> + q-skeleton 指令）── */
+:root {
+  --qi-skel-bg: var(--bg, var(--qi-bg, #f4f6fb));
+  --qi-skel-surface: var(--bg-card, var(--qi-surface, #ffffff));
+  --qi-skel-border: var(--border, var(--qi-line, rgba(148, 163, 184, 0.24)));
+  --qi-skel-base: rgba(148, 163, 184, 0.22);
+  --qi-skel-shine: rgba(255, 255, 255, 0.65);
+}
+
+[data-theme="dark"],
+.dark,
+.qi-skel-dark {
+  --qi-skel-bg: var(--bg, var(--qi-bg, #0b101b));
+  --qi-skel-surface: var(--bg-card, var(--qi-surface, #131c2e));
+  --qi-skel-border: var(--border, var(--qi-line, rgba(148, 163, 184, 0.16)));
+  --qi-skel-base: rgba(148, 163, 184, 0.16);
+  --qi-skel-shine: rgba(255, 255, 255, 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --qi-skel-bg: var(--bg, var(--qi-bg, #0b101b));
+    --qi-skel-surface: var(--bg-card, var(--qi-surface, #131c2e));
+    --qi-skel-border: var(--border, var(--qi-line, rgba(148, 163, 184, 0.16)));
+    --qi-skel-base: rgba(148, 163, 184, 0.16);
+    --qi-skel-shine: rgba(255, 255, 255, 0.08);
+  }
+}
+
+@keyframes qi-skel-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.qi-skel {
+  display: block;
+  width: 100%;
+  height: 14px;
+  border-radius: var(--qi-radius-sm, 8px);
+  background: linear-gradient(90deg, var(--qi-skel-base) 25%, var(--qi-skel-shine) 50%, var(--qi-skel-base) 75%);
+  background-size: 200% 100%;
+  animation: qi-skel-shimmer 1.4s ease-in-out infinite;
+}
+
+.qi-skel.is-static {
+  background: var(--qi-skel-base);
+  animation: none;
+}
+
+.qi-skel-circle {
+  border-radius: 999px;
+  flex: none;
+}
+
+.qi-skel-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qi-skel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: var(--qi-radius, 12px);
+  background: var(--qi-skel-surface);
+  border: 1px solid var(--qi-skel-border);
+}
+
+.qi-skel-kpis {
+  display: grid;
+  grid-template-columns: repeat(var(--qi-skel-cols, 4), minmax(0, 1fr));
+  gap: 12px;
+}
+
+.qi-skel-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.qi-skel-tr {
+  display: grid;
+  grid-template-columns: repeat(var(--qi-skel-cols, 4), minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--qi-skel-surface);
+  border: 1px solid var(--qi-skel-border);
+}
+
+.qi-skel-list-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--qi-skel-border);
+}
+
+.qi-skel-list-item:last-child {
+  border-bottom: none;
+}
+
+.qi-skel-list-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* q-skeleton 声明式指令态：原地转为骨架块，保留布局尺寸防抖动 */
+.qi-is-skeleton {
+  position: relative !important;
+  color: transparent !important;
+  user-select: none !important;
+  pointer-events: none !important;
+  border-radius: var(--qi-radius-sm, 8px);
+  background: linear-gradient(90deg, var(--qi-skel-base) 25%, var(--qi-skel-shine) 50%, var(--qi-skel-base) 75%) !important;
+  background-size: 200% 100% !important;
+  animation: qi-skel-shimmer 1.4s ease-in-out infinite;
+}
+
+.qi-is-skeleton > * {
+  visibility: hidden !important;
+}
+
+.qi-is-skeleton:empty::before {
+  content: "\00a0";
+  display: inline-block;
+  min-width: 4em;
+}
+
+/* 整页首屏启动骨架层（零闪烁覆盖，淡出后自动移除） */
+#qi-boot-skeleton {
+  position: fixed;
+  inset: 0;
+  z-index: 99990;
+  overflow: hidden;
+  background: var(--qi-skel-bg);
+  opacity: 1;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+#qi-boot-skeleton.is-leaving {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.qi-bsk-dash {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  height: 100%;
+}
+
+.qi-bsk-side {
+  padding: 18px 14px;
+  border-right: 1px solid var(--qi-skel-border);
+  background: var(--qi-skel-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.qi-bsk-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+}
+
+.qi-bsk-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qi-bsk-main {
+  padding: 20px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.qi-bsk-page {
+  max-width: var(--qi-width, 960px);
+  margin: 0 auto;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.qi-bsk-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.qi-bsk-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.qi-bsk-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.qi-bsk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.qi-bsk-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: var(--qi-radius, 12px);
+  background: var(--qi-skel-surface);
+  border: 1px solid var(--qi-skel-border);
+}
+
+.qi-bsk-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.qi-bsk-list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.qi-bsk-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+@media (max-width: 900px) {
+  .qi-bsk-dash { grid-template-columns: 1fr; }
+  .qi-bsk-side { display: none; }
+  .qi-bsk-kpis,
+  .qi-skel-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .qi-bsk-grid { grid-template-columns: 1fr; }
+  .qi-bsk-main { padding: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qi-skel,
+  .qi-is-skeleton {
+    animation: none;
+    background: var(--qi-skel-base) !important;
+  }
+  #qi-boot-skeleton {
+    transition: none;
+  }
+}

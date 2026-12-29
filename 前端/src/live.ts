@@ -18,6 +18,7 @@ import { parseOps, runOps } from './js-ops';
 import { pushTo, urlPayload } from './patch-nav';
 import { bindUploads } from './upload';
 import { flushHooks, setHookSender } from './hooks';
+import { setIndicatorDisabled, startLoading, stopLoading, type LoadingKind } from './indicator';
 
 let cfg: LiveConfig = { ws: '', sub: null, hb: 0 };
 let ws: WebSocket | null = null;
@@ -41,13 +42,15 @@ function ident(p?: Payload): Payload {
   return out;
 }
 
-function mark(el: Element | null): void {
+function mark(el: Element | null, kind: LoadingKind = 'event', eventName = ''): void {
   if (el && el.classList) { el.classList.add('qi-loading'); pending.push(el); }
+  startLoading(el, kind, eventName);
 }
 
 function clearLoad(): void {
   for (const el of pending) { try { el.classList.remove('qi-loading'); } catch { /* 已移除 */ } }
   pending = [];
+  stopLoading();
 }
 
 /**
@@ -65,7 +68,7 @@ function withTarget(payload: Payload, el: Element | null): Payload {
 
 function send(ev: string | null, payload: Payload, el: Element | null): void {
   if (ev && ws && ws.readyState === 1) {
-    mark(el);
+    mark(el, 'event', ev);
     ws.send(JSON.stringify({ event: ev, payload: withTarget(ident(payload), el) }));
   }
 }
@@ -199,12 +202,16 @@ function bind(): void {
     // 新标签页/新窗口这些浏览器原生手势不拦
     if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
     e.preventDefault();
+    mark(el, 'patch', '__参数__');
     sendRaw('__参数__', pushTo(attr(el, 'data-patch') || ''));
   });
 
   // 前进 / 后退：地址栏已经由浏览器改好了，只补一次上报（不能再 pushState）
   window.addEventListener('popstate', () => {
-    if (cfg.nav) sendRaw('__参数__', urlPayload());
+    if (cfg.nav) {
+      mark(null, 'patch', '__参数__');
+      sendRaw('__参数__', urlPayload());
+    }
   });
 
   // 客户端动作：不经服务端，点了当场跑（展开折叠、闪一下、聚焦）。
@@ -316,6 +323,7 @@ function start(c: LiveConfig): void {
   if (started || !c || !c.ws) return;
   started = true;
   cfg = c;
+  setIndicatorDisabled(c.indicator === 0);
   setHookSender((el) => (event, payload) => send(event, payload ?? {}, el));
   bind();
   connect();

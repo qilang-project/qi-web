@@ -32,6 +32,7 @@ import { initTheme, theme } from './app/theme';
 import { prefs } from './app/prefs';
 import { autoStartVersionCheck, enableVersionCheck } from './app/version-check';
 import { autoStartLiveReload, enableLiveReload } from './app/live-reload';
+import { autoHideBootSkeletonIfAllowed, initBootSkeleton, skeleton } from './app/skeleton';
 import { qiRich } from './rich';
 
 export const Qi = {
@@ -84,6 +85,7 @@ export const Qi = {
   confirm,
   createModal,
   compressImage,
+  skeleton,
 };
 
 export type QiFramework = typeof Qi;
@@ -103,6 +105,7 @@ function boot(): void {
   window.qi = Qi;
   initTheme();
   injectAppStyle();
+  initBootSkeleton();
   registerBuiltinComponents();
   autoStartLiveReload();
   autoStartVersionCheck();
@@ -111,6 +114,8 @@ function boot(): void {
     if (document.documentElement.hasAttribute('data-qi-manual')) return;
     if (document.querySelector('[q-scope]')) {
       mount(document.body);
+    } else {
+      autoHideBootSkeletonIfAllowed();
     }
   };
   if (document.readyState === 'loading') {

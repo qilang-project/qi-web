@@ -650,11 +650,11 @@ wrk -t4 -c100 -d10s http://127.0.0.1:6790/
 快速单文件页面可用 `前端应用页(标题, 头部扩展, 主体HTML, 启动脚本)`；外链模式在 HTML 里引入 `<script src="/_qi/qiui-app.js"></script>` 即可。全局暴露 `window.Qi`（别名 `window.qi`），双模共享同一个 Signals 响应式内核：
 
 - **响应式内核**：`Qi.signal` / `Qi.computed` / `Qi.effect` / `Qi.batch` / `Qi.store`（深度 Proxy + `$patch`）
-- **模式 A（HTML 声明式指令）**：`q-scope`、`q-text`、`q-html`、`q-show`、`q-if`、`q-for` + `q-key`、`q-model`、`:class`/`:style`/`:attr`、`@event.prevent.stop.enter.debounce.300`、`q-ref`、`q-link`、`q-component`、`q-cloak`；注册作用域用 `Qi.scope('name', ({ onMount }) => ({ ... }))`（支持 `init()` 与 `onMount(state)` 自动绑定响应式代理）
+- **模式 A（HTML 声明式指令）**：`q-scope`、`q-text`、`q-html`、`q-show`、`q-if`、`q-for` + `q-key`、`q-model`、`:class`/`:style`/`:attr`、`@event.prevent.stop.enter.debounce.300`、`q-ref`、`q-link`、`q-component`、`q-skeleton`、`q-cloak`；注册作用域用 `Qi.scope('name', ({ onMount }) => ({ ... }))`（支持 `init()` 与 `onMount(state)` 自动绑定响应式代理）
 - **模式 B（无构建模板组件 + 标准 Web Components）**：
   - `Qi.component('name', (props) => Qi.html\`...\`)`、`Qi.svg\`...\``、`Qi.each(list, keyFn, renderItem)`、`Qi.unsafeHtml(...)`、`Qi.render(view, el)`
   - `Qi.define('my-tag', (props, { slots, emit, onCleanup }) => Qi.html\`...\`)`：注册 Light DOM 自定义元素（原生继承页面 Tailwind CSS 原子类，支持响应式 `:prop`、默认/具名 `<slot name="...">`、`@event` 与 `disconnectedCallback` 自动销毁）
-  - 内置基础组件：`<qi-card>`、`<qi-badge>`、`<qi-modal>`、`<qi-tabs>`、`<qi-theme-toggle>`、`<qi-agent-message>`（可折叠 AI 思考与工具调用过程 + 渐进 Markdown / GFM 表格正文）
+  - 内置基础组件：`<qi-card>`、`<qi-badge>`、`<qi-modal>`、`<qi-tabs>`、`<qi-theme-toggle>`、`<qi-agent-message>`（可折叠 AI 思考与工具调用过程 + 渐进 Markdown / GFM 表格正文）、`<qi-skeleton>`（独立占位与 `:loading` 加载包裹骨架屏）
 - **AI 代理结构化流协议（SSE + WebSocket）**：
   - 服务端（`Web.代理流`）：`Web::代理SSE流(上下文值, 模型名, 生成器)`、`Web::代理WS路由(应用值, 路径, 处理函数)` 与带 HTTP 握手鉴权的 `Web::代理WS路由带上下文(应用值, 路径, 鉴权函数, 处理函数)`（底层基于 `WS路由带上下文`），统一封装 `meta` / `thought` / `tool_start` / `tool_end` / `delta` / `error` / `done` JSON 帧，可直接接 `Harness::流式运行转JSON帧`
   - **一行托管单页前端 & JSON 快捷收发**：
@@ -668,7 +668,11 @@ wrk -t4 -c100 -d10s http://127.0.0.1:6790/
   - `Qi.api` / `Qi.createApi({ onUnauthorized, onError })`：自动带签名 Cookie、解析 `qi-graph` SHACL `400 constraint_violation`、提供响应式 `api.resource()` / `api.action()`
   - `Qi.live('/ws/...')` / `Qi.liveSSE('/sse/...')`：将 `qi-web` 实时 JSON 轨（RFC 6902 JSON Patch）直接封装成响应式 Signal Store
   - `Qi.ai.stream({ url, target })`（渐进 Markdown + Tool Call 进度）与 `Qi.ai.workflow({ runUrl, resumeUrl })`（`qi-harness` HITL 中断/审批恢复状态机）
-- **路由与 UI**：`Qi.createRouter({ mode, routes, beforeEach })`、`Qi.toast(msg, kind)`、`Qi.confirm(msg)`、`Qi.createModal()`
+- **骨架屏选项（骨架屏.qi，首屏零白屏 + 局部组件 + LiveView 助手）**：
+  - **首屏防白屏**：`应用.托管单页应用("./web", "/api").启用骨架屏("dashboard")`（或 `应用.托管单页应用带骨架屏("./web", "/api", "dashboard")`、`前端应用页带骨架屏(...)`、`启动器.骨架屏选项("APP_SKELETON", "dashboard")`），服务端在首屏 HTML 直接内联样式与骨架遮罩并同步识别亮/暗主题，预设支持 `dashboard` / `page` / `card` / `list` / `detail` / 自定义 HTML / `off`；客户端也可单靠 `<html data-qi-skeleton="dashboard">` 开启。默认 `Qi.mount()` 后平滑淡出，加 `<html data-qi-skeleton-manual data-qi-skeleton-timeout="12000">` 可等首屏接口就绪后再调 `Qi.skeleton.hide()`
+  - **局部骨架组件与指令**：`<qi-skeleton :loading="busy" variant="text|rect|circle|card|kpi|table|list|chart" rows="4" cols="4">` 支持独立占位或包裹真实内容平滑切换；`q-skeleton="busy"` 可原地将任意 KPI/文字节点转为骨架块，保留原布局尺寸无抖动
+  - **LiveView / SSR 服务端助手与加载指示器（Indicator）**：`骨架块(宽, 高)`、`骨架圆形(尺寸)`、`骨架文本(行数)`、`骨架卡片(行数)`、`骨架表格(行数, 列数)`、`骨架预设(预设名)`、`加载指示器(文案)`、`骨架指示器(容器ID, 内容)`、`块指示器(块, 选择器)`；LiveView 运行时自带顶部细进度条 `#qi-live-bar`（>120ms 自动浮现，`<html data-qi-indicator="off">` 可关）、`body.qi-busy`、`qi:loading-start` / `qi:loading-stop` 事件以及 `data-indicator="#id"` 定向激活目标骨架/指示器
+- **路由与 UI**：`Qi.createRouter({ mode, routes, beforeEach })`、`Qi.toast(msg, kind)`、`Qi.confirm(msg)`、`Qi.createModal()`、`Qi.skeleton`
 
 ### 会话记录、用户偏好、版本检查
 

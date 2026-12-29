@@ -90,6 +90,38 @@
         { "name": "default-open", "description": "默认展开思考与工具过程折叠栏", "valueSet": "v" },
         { "name": ":default-open", "description": "响应式默认展开布尔表达式" }
       ]
+    },
+    {
+      "name": "qi-skeleton",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 骨架屏占位与加载态切换组件**（Light DOM Web Component）\n\n既可单独作为占位块，也可用 `:loading` 包裹真实内容在加载完成时平滑切换，自动适配亮/暗主题。"
+      },
+      "attributes": [
+        { "name": ":loading", "description": "是否显示骨架屏的布尔响应式表达式（包裹真实内容时使用）" },
+        {
+          "name": "variant",
+          "description": "骨架形态变体",
+          "values": [
+            { "name": "text", "description": "多行文本骨架" },
+            { "name": "rect", "description": "矩形区块骨架" },
+            { "name": "circle", "description": "圆形头像/图标骨架" },
+            { "name": "card", "description": "卡片骨架" },
+            { "name": "kpi", "description": "KPI 指标卡网格骨架" },
+            { "name": "table", "description": "表头+多行表格骨架" },
+            { "name": "list", "description": "带圆形图标的列表骨架" },
+            { "name": "chart", "description": "图表区域骨架" }
+          ]
+        },
+        { "name": "lines", "description": "文本/卡片骨架行数" },
+        { "name": "rows", "description": "表格/列表骨架行数" },
+        { "name": "cols", "description": "表格骨架列数" },
+        { "name": "count", "description": "KPI 卡片个数" },
+        { "name": "width", "description": "宽度 CSS 值（如 `100%` / `120px`）" },
+        { "name": "height", "description": "高度 CSS 值（如 `24px` / `220px`）" },
+        { "name": "radius", "description": "圆角 CSS 值覆盖" },
+        { "name": "animated", "description": "是否启用扫光动画（默认 true，传 `false` 静态显示）" }
+      ]
     }
   ],
   "globalAttributes": [
@@ -179,6 +211,13 @@
       "valueSet": "v"
     },
     {
+      "name": "q-skeleton",
+      "description": {
+        "kind": "markdown",
+        "value": "**QiUI 原地骨架屏指令**\n\n表达式为真时为元素添加 `.qi-is-skeleton` 与 `aria-busy=\"true\"`，保留原布局尺寸无抖动。"
+      }
+    },
+    {
       "name": ":class",
       "description": {
         "kind": "markdown",
@@ -252,6 +291,27 @@
       "valueSet": "v"
     },
     {
+      "name": "data-qi-skeleton",
+      "description": "**QiUI 客户端首屏骨架屏预设**（写在 `<html>` 上：dashboard / page / card / list / detail / off）",
+      "values": [
+        { "name": "dashboard", "description": "控制台布局骨架（侧栏+KPI+表格）" },
+        { "name": "page", "description": "通用页面骨架" },
+        { "name": "card", "description": "双栏卡片骨架" },
+        { "name": "list", "description": "列表页骨架" },
+        { "name": "detail", "description": "详情页骨架" },
+        { "name": "off", "description": "关闭骨架屏" }
+      ]
+    },
+    {
+      "name": "data-qi-skeleton-manual",
+      "description": "**QiUI 手动关闭首屏骨架屏**（写在 `<html>` 上，挂载后保持显示直到业务调用 `Qi.skeleton.hide()`）",
+      "valueSet": "v"
+    },
+    {
+      "name": "data-qi-skeleton-timeout",
+      "description": "**QiUI 首屏骨架屏兜底超时毫秒数**（写在 `<html>` 上，如 `12000`）"
+    },
+    {
       "name": "data-qi-reload",
       "description": "**QiUI 显式开启热重载轮询**（写在 `<html>` 上，用于非 localhost 域名）",
       "valueSet": "v"
@@ -298,6 +358,18 @@
     {
       "name": "data-confirm",
       "description": "**qi-web LiveView 触发事件前的确认弹窗文案**"
+    },
+    {
+      "name": "data-indicator",
+      "description": "**qi-web LiveView 定向加载指示器选择器**（如 `#report-skel` 或 `closest .card`，事件等待回帧期间挂 `.qi-indicator-active`）"
+    },
+    {
+      "name": "data-qi-indicator",
+      "description": "**qi-web LiveView 顶部加载进度条开关**（写在 `<html>` 或 `<body>` 上，传 `off` 关闭默认 `#qi-live-bar` 进度条）",
+      "values": [
+        { "name": "on", "description": "启用顶部细加载进度条（默认）" },
+        { "name": "off", "description": "关闭顶部细加载进度条" }
+      ]
     }
   ]
 }

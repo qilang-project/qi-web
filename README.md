@@ -9,10 +9,10 @@
 需要 Qi `2026.12.25-3` 或更新版本。在项目目录里：
 
 ```bash
-qi 包 添加 Web 0.3.4
+qi 包 添加 Web 0.3.5
 ```
 
-它会在 `qi.toml` 里写入 `[依赖] Web = "0.3.4"` 并装好。
+它会在 `qi.toml` 里写入 `[依赖] Web = "0.3.5"` 并装好。
 
 ## 快速开始
 
@@ -977,6 +977,33 @@ API：
 - `--端口 80`、`--端口=80`、`-p 80` 都行；开关用 `--无热重载` / `--no-live-reload` 关
 - **写错就报错退出（退出码 2）**：不认识的选项或命令、不是数字的端口、找不到或格式不对的配置文件
 - 测试里用 `.解析(["--端口", "1"])`，问题写在 `.错误`，不打印也不退出
+
+## 骨架屏选项（骨架屏.qi）
+
+支持首屏防白屏、局部组件与 LiveView 服务端占位三层配合，自动适配亮/暗主题与 `prefers-reduced-motion`：
+
+```qi
+// 1. 首屏零白屏：托管单页应用直接开启预设（dashboard / page / card / list / detail / 自定义 HTML / off）
+应用值 = 创建应用()
+    .托管单页应用("./web", "/api")
+    .启用骨架屏("dashboard");
+// 也可一行写 .托管单页应用带骨架屏("./web", "/api", "dashboard")，或在启动器里声明 .骨架屏选项("APP_SKELETON", "dashboard")
+
+// 2. LiveView / SSR 服务端 HTML块 骨架助手与定向加载指示器
+返回 HTML {
+    <div>
+        <button data-click="刷新" data-indicator="#rep-skel">刷新 {加载指示器("处理中…")}</button>
+        {骨架指示器("rep-skel", 骨架卡片(3))}
+    </div>
+};
+```
+
+LiveView 运行时自带顶部细进度条 `#qi-live-bar`（耗时 >120ms 自动浮现，`<html data-qi-indicator="off">` 可关）、`body.qi-busy` 与 `qi:loading-start` / `qi:loading-stop` 事件；`data-indicator="#id"` 可在事件往返期间自动显隐任意骨架或指示器。
+
+前端侧：
+- 默认在 `Qi.mount()` 完成时自动平滑淡出；若需等首屏接口就绪后再撤，在 `<html>` 上加 `data-qi-skeleton-manual`（可选 `data-qi-skeleton-timeout="12000"`），就绪后调用 `Qi.skeleton.hide()`。
+- 局部占位组件：`<qi-skeleton :loading="busy" variant="table" rows="4" cols="5">...</qi-skeleton>`（支持 `text` / `rect` / `circle` / `card` / `kpi` / `table` / `list` / `chart`）。
+- 原地骨架指令：`<span q-skeleton="busy" q-text="value"></span>`，保留原元素布局尺寸无抖动。
 
 ## 指标（`/metrics`，开箱就有）
 

@@ -18,6 +18,8 @@ export interface LiveConfig {
    * 查库 —— 不用轻路由的页面不该白付这笔。
    */
   nav?: number;
+  /** 0 = 关闭默认顶部细进度条指示器（默认开启，也可由 <html data-qi-indicator="off"> 关闭） */
+  indicator?: number;
 }
 
 /** 下行帧：整区 HTML / 字节增量 / 结构化槽位 / 浏览器指令 / 准入拒绝 */

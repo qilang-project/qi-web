@@ -14,6 +14,7 @@
  *   q-ref="name"                              注册 DOM 引用到 $refs.name
  *   q-link="/path"                            声明式路由跳转
  *   q-component="name"                        挂载已注册的 qi.component(...)，可将 :prop 传入组件
+ *   q-skeleton="expr"                         表达式为真时原地呈现骨架屏态（保留尺寸防抖动）
  *   q-cloak                                   挂载后自动移除，防闪屏
  */
 import { batch, createRoot, effect, isSignal, onCleanup, store, type CleanupFn, type Disposer } from './signals';
@@ -22,6 +23,7 @@ import { applyClassObject, applyStyleObject } from './template';
 import { api } from './protocol';
 import { toast } from './ui';
 import { getActiveRouter } from './router';
+import { autoHideBootSkeletonIfAllowed } from './skeleton';
 
 interface EvalCtx {
   state: Record<string, unknown>;
@@ -374,6 +376,17 @@ function bindDirectiveAttr(el: Element, name: string, expr: string, ctx: EvalCtx
     return;
   }
 
+  if (name === 'q-skeleton') {
+    effect(() => {
+      const v = evalExpression(expr, ctx, el);
+      const active = Boolean(isSignal(v) ? v() : v);
+      el.classList.toggle('qi-is-skeleton', active);
+      if (active) el.setAttribute('aria-busy', 'true');
+      else el.removeAttribute('aria-busy');
+    });
+    return;
+  }
+
   if (name === 'q-model') {
     const tag = el.tagName;
     if (tag === 'INPUT' && (el as HTMLInputElement).type === 'checkbox') {
@@ -582,7 +595,7 @@ function walkElement(el: Element, ctx: EvalCtx): void {
     walkChildren(el, ctx);
   } else {
     // 仅绑定用户通过插槽透传进来的子节点上的 q-* 指令（不重复遍历组件内部模板）
-    const slotted = Array.from(el.querySelectorAll('[q-text],[q-html],[q-show],[q-if],[q-for],[q-model],[q-ref]'));
+    const slotted = Array.from(el.querySelectorAll('[q-text],[q-html],[q-show],[q-if],[q-for],[q-model],[q-ref],[q-skeleton]'));
     for (const child of slotted) {
       walkElement(child, ctx);
     }
@@ -676,6 +689,7 @@ export function mount(root: Element | string | null = document.body, data?: Reco
       const ctx: EvalCtx = { state: reactiveState, locals: {}, refs: {} };
       walkElement(el, ctx);
     });
+    autoHideBootSkeletonIfAllowed();
     return dispose;
   }
 
@@ -691,6 +705,7 @@ export function mount(root: Element | string | null = document.body, data?: Reco
       }
     }
   }
+  autoHideBootSkeletonIfAllowed();
   return () => {
     for (const d of disposers) d();
   };

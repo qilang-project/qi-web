@@ -197,6 +197,75 @@
   transition: opacity 0.1s;
 }
 
+/* 顶部细加载进度条（对标 Phoenix LiveView topbar，耗时 >120ms 自动浮现） */
+#qi-live-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100020;
+  height: 2.5px;
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--qi-accent, #6366f1);
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.45);
+  transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease;
+}
+#qi-live-bar.is-active {
+  width: 82%;
+  opacity: 1;
+}
+#qi-live-bar.is-done {
+  width: 100%;
+  opacity: 0;
+  transition: width 0.12s ease-out, opacity 0.2s ease 0.06s;
+}
+
+/* 定向 / 全局加载指示器（配合 data-indicator="#id" 或父级 .qi-loading / body.qi-busy） */
+.qi-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.qi-indicator.qi-indicator-active,
+.qi-loading .qi-indicator,
+.qi-loading.qi-indicator,
+.qi-busy .qi-indicator-global {
+  opacity: 1;
+  visibility: visible;
+}
+.qi-indicator-show {
+  display: none;
+}
+.qi-indicator-show.qi-indicator-active,
+.qi-loading .qi-indicator-show,
+.qi-busy .qi-indicator-global-show {
+  display: block;
+}
+.qi-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border-radius: 999px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  opacity: 0.8;
+  animation: qi-live-spin 0.7s linear infinite;
+}
+@keyframes qi-live-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #qi-live-bar,
+  .qi-indicator { transition: none; }
+  .qi-spinner { animation: none; }
+}
+
 /* 断线：整页压暗禁点 + 底部提示条（class 挂在 body 上）。
    提示文案覆盖： body.qi-offline::after{content:"…"} */
 .qi-offline #qi-live {
