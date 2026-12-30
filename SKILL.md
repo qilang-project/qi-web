@@ -3,7 +3,7 @@ name: qi-web
 description: Build HTTP servers, web applications and real-time UIs in the Qi (奇语) programming language using the qi-web framework — an Express/Fiber-style router with middleware, route groups, path params ({名} syntax), request/response helpers, redirects, binary-safe file sending and static directories (sendfile), chunked streaming, SSE, sessions/signed cookies, Bearer auth, and a Rust-accelerated hot path. Also covers LiveView-style server-rendered real-time pages (带请求实时块路由, DOM morph patching, structured slot diff, data-click/data-submit/data-change/data-patch bindings, data-hook + data-ignore for third-party JS, 实时异步/实时定时 server-push via per-connection mailboxes, live components, streams, uploads, forms). Use when the user writes Qi web servers, REST APIs, or real-time pages, or asks about 路由, 中间件, handlers, 请求解析, 响应, 发送文件, 静态目录, 会话, 认证, 重定向, LiveView, or 实时页面 in Qi. Requires the qi-lang skill for base language syntax.
 metadata:
   author: qilang
-  version: "0.6.1"
+  version: "0.6.2"
 ---
 
 # qi-web — Qi 语言 Web 框架
