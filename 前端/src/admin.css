@@ -1,0 +1,167 @@
+/* 管理后台（页面/管理后台.qi）。设计令牌和基础元素来自 qiui.css */
+body {
+  padding: 0;
+}
+
+.qi-adm {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.qi-adm-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 18px 12px;
+  background: var(--qi-surface);
+  border-right: 1px solid var(--qi-line);
+}
+.qi-adm-brand {
+  padding: 4px 10px 14px;
+  font-weight: 700;
+  color: var(--qi-ink);
+}
+.qi-adm-link {
+  padding: 8px 10px;
+  border-radius: var(--qi-radius-sm);
+  color: var(--qi-ink-soft);
+  white-space: nowrap;
+}
+.qi-adm-link:hover {
+  background: var(--qi-hover);
+}
+.qi-adm-link.on {
+  background: var(--qi-accent-soft);
+  color: var(--qi-accent-ink);
+  font-weight: 600;
+}
+.qi-adm-main {
+  min-width: 0;
+  padding: 24px;
+}
+.qi-adm-deny {
+  padding: 20vh 20px;
+  text-align: center;
+}
+
+.qi-adm-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+.qi-adm-cards strong {
+  display: block;
+  font-size: 26px;
+  color: var(--qi-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.qi-admin-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.qi-admin-search {
+  flex: 1;
+  margin: 0;
+}
+.qi-admin-search input {
+  max-width: 300px;
+}
+.qi-admin-form {
+  max-width: 480px;
+}
+
+.qi-adm-table {
+  padding: 0;
+  overflow-x: auto;
+}
+.qi-adm-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.qi-adm-table th,
+.qi-adm-table td {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--qi-line);
+  text-align: left;
+  white-space: nowrap;
+}
+.qi-adm-table th {
+  color: var(--qi-muted);
+  font-weight: 600;
+}
+.qi-adm-table tbody tr:last-child td {
+  border-bottom: none;
+}
+.qi-adm-table .qi-num {
+  text-align: right;
+  font-weight: 400;
+}
+.qi-adm-table .qi-table-act {
+  text-align: right;
+}
+.qi-adm-table td button {
+  margin-left: 6px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.qi-adm-table td button.danger {
+  background: none;
+  color: var(--qi-danger);
+}
+.qi-adm-table td button.danger:hover {
+  background: var(--qi-danger-soft);
+  filter: none;
+}
+.qi-table-empty {
+  margin: 0;
+  padding: 26px;
+  text-align: center;
+  color: var(--qi-ink-faint);
+}
+.qi-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.qi-adm .qi-flash {
+  margin-bottom: 12px;
+  padding: 9px 14px;
+  border-radius: var(--qi-radius-sm);
+  background: var(--qi-ok-soft);
+  color: var(--qi-ok);
+}
+.qi-adm .qi-flash-bad {
+  background: var(--qi-danger-soft);
+  color: var(--qi-danger);
+}
+
+@media (max-width: 760px) {
+  .qi-adm {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .qi-adm-nav {
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 12px;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--qi-line);
+  }
+  .qi-adm-brand {
+    padding: 4px 10px;
+    white-space: nowrap;
+  }
+  .qi-adm-main {
+    padding: 14px;
+  }
+}
